@@ -1,6 +1,6 @@
 import type { ProviderId } from './providers/types.js';
 import { validateDisabledProviders } from '../shared/connections.js';
-import { isAccelerator } from "../shared/shortcut.js";
+import { defaultShortcuts, isAccelerator } from "../shared/shortcut.js";
 import { canonicalModelKey } from "../shared/model-key.js";
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
@@ -49,9 +49,9 @@ export function validateSettings(value: unknown): Settings {
     effortByModel: Object.fromEntries(Object.entries(v.effortByModel && typeof v.effortByModel === "object" ? v.effortByModel : {}).filter((entry): entry is [string,string] => typeof entry[1] === "string" && /^[a-z0-9_-]{1,40}$/i.test(entry[1])).map(([key, value]) => [canonicalModelKey(key), value])),
     firstRunDone: v.firstRunDone === true,
     openAtLogin: v.openAtLogin !== false,
-    shortcut: isAccelerator(v.shortcut) ? v.shortcut : "Alt+Space",
-    captureShortcut: isAccelerator(v.captureShortcut) ? v.captureShortcut : "Alt+Shift+J",
-    voiceModifier: typeof v.voiceModifier === "string" && /^(?:(?:left|right)-(?:option|command|shift|control)|fn)$/.test(v.voiceModifier) ? v.voiceModifier : "right-option",
+    shortcut: isAccelerator(v.shortcut) ? v.shortcut : defaultShortcuts.shortcut,
+    captureShortcut: isAccelerator(v.captureShortcut) ? v.captureShortcut : defaultShortcuts.captureShortcut,
+    voiceModifier: typeof v.voiceModifier === "string" && /^(?:(?:left|right)-(?:option|command|shift|control)|fn)$/.test(v.voiceModifier) ? v.voiceModifier : defaultShortcuts.voiceModifier,
     historyOpen: v.historyOpen === true,
     pinned: typeof v.pinned === "boolean" ? v.pinned : false,
     theme: v.theme === "light" || v.theme === "dark" ? v.theme : "system",

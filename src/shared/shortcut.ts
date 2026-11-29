@@ -1,3 +1,9 @@
+export const defaultShortcuts = {
+  shortcut: 'Alt+Space',
+  captureShortcut: 'Alt+Shift+Space',
+  voiceModifier: 'right-option',
+} as const;
+
 export function accelerator(e: Pick<KeyboardEvent,'code'|'altKey'|'ctrlKey'|'metaKey'|'shiftKey'>): string | undefined {
  const codes: Record<string,string>={Space:'Space',Tab:'Tab',Enter:'Enter',Escape:'Escape',Backspace:'Backspace',Delete:'Delete',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',Home:'Home',End:'End',PageUp:'PageUp',PageDown:'PageDown',Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Minus:'-',Equal:'=',Backslash:'\\'};
  const key = /^(Key[A-Z]|Digit[0-9])$/.test(e.code) ? e.code.replace(/^(Key|Digit)/,'') : /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(e.code) ? e.code : codes[e.code];

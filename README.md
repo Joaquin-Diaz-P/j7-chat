@@ -84,7 +84,7 @@ Descarga [Hex](https://anoma.ly/hex/download/macos-arm64-dmg), ábrelo una vez y
 | Atajo | Qué hace |
 | --- | --- |
 | `⌥ Espacio` | Abre o cierra la barra |
-| `⌥ ⇧ J` | Captura una zona de la pantalla y la adjunta a tu pregunta |
+| `⌥ ⇧ Espacio` | Captura una zona de la pantalla y la adjunta a tu pregunta |
 | Mantener `⌥` derecha | Captura la pantalla y dicta con Hex mientras la mantienes; al soltar, envía |
 | Doble toque en `⌥` derecha | Igual, pero sigue grabando sin mantener la tecla; `Enter` u otro toque envía |
 | `⌘ ,` | Ajustes |
