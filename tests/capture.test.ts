@@ -200,3 +200,267 @@ it('does not start a new voice flow after disposal',async()=>{
  const f=fixture();await f.flow.dispose();await f.flow.begin();
  expect(f.hex.begin).not.toHaveBeenCalled();
 });
+
+describe('Q3 and Q4: parallel capture + Hex and displayId forwarding', () => {
+  const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  it('forwards displayId to capture in question and begin', async () => {
+    const f = fixture();
+    await f.flow.question(42);
+    expect(f.ports.capture).toHaveBeenCalledWith(42);
+    await f.flow.begin(false, true, 77);
+    expect(f.ports.capture).toHaveBeenLastCalledWith(77);
+    await f.flow.cancel();
+  });
+
+  it('starts capture and Hex in parallel: enters listening before slow capture finishes, then attaches', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    let resolveHex!: (v: { code: number; text: string }) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+    f.hex.begin.mockImplementation(() => new Promise(r => { resolveHex = r; }));
+
+    const begin = f.flow.begin(true, true, 12);
+    expect(f.ports.capture).toHaveBeenCalledWith(12);
+    expect(f.hex.begin).toHaveBeenCalledOnce();
+
+    resolveHex({ code: 0, text: '' });
+    await flush();
+    expect(f.flow.state).toMatchObject({ phase: 'listening', locked: true });
+    expect(f.events.some(e => e.attachment)).toBe(false);
+
+    const shot = { id: 'shot-1', kind: 'image' as const, path: '/tmp/shot.png', name: 'shot.png', mime: 'image/png' };
+    resolveCapture(shot);
+    await begin;
+    expect(f.flow.state).toMatchObject({ phase: 'listening', locked: true });
+    expect(f.events.at(-1)).toMatchObject({ state: { phase: 'listening', locked: true }, attachment: shot });
+  });
+
+  it('attaches screenshot first when capture finishes before Hex starts, then enters listening', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    let resolveHex!: (v: { code: number; text: string }) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+    f.hex.begin.mockImplementation(() => new Promise(r => { resolveHex = r; }));
+
+    const begin = f.flow.begin();
+    const shot = { id: 'shot-2', kind: 'image' as const, path: '/tmp/shot2.png', name: 'shot2.png', mime: 'image/png' };
+    resolveCapture(shot);
+    await flush();
+    expect(f.flow.state.phase).toBe('capturing');
+    expect(f.events.some(e => e.attachment?.id === 'shot-2')).toBe(true);
+
+    resolveHex({ code: 0, text: '' });
+    await begin;
+    expect(f.flow.state.phase).toBe('listening');
+    const attachmentIdx = f.events.findIndex(e => e.attachment?.id === 'shot-2');
+    const listeningIdx = f.events.findIndex(e => e.state.phase === 'listening');
+    expect(attachmentIdx).toBeGreaterThan(-1);
+    expect(listeningIdx).toBeGreaterThan(attachmentIdx);
+  });
+
+  it('waits for pending capture before delivering transcript when user finishes early', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    let resolveStop!: (v: { code: number; text: string }) => void;
+    const f = fixture(vi.fn(() => new Promise(r => { resolveStop = r; })));
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+
+    const begin = f.flow.begin();
+    await flush();
+    expect(f.flow.state.phase).toBe('listening');
+
+    const end = f.flow.end();
+    expect(f.hex.stop).toHaveBeenCalledOnce();
+    resolveStop({ code: 0, text: 'rápido' });
+    await flush();
+    expect(f.events.some(e => e.text)).toBe(false);
+
+    const shot = { id: 'late-shot', kind: 'image' as const, path: '/tmp/late.png', name: 'late.png', mime: 'image/png' };
+    resolveCapture(shot);
+    await Promise.all([begin, end]);
+
+    const attachmentIdx = f.events.findIndex(e => e.attachment?.id === 'late-shot');
+    const textIdx = f.events.findIndex(e => e.text === 'rápido');
+    expect(attachmentIdx).toBeGreaterThan(-1);
+    expect(textIdx).toBeGreaterThan(attachmentIdx);
+  });
+
+  it('cancelling while capture is still pending discards late capture and hides panel on chord cancel', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    let resolveHex!: (v: { code: number; text: string }) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+    f.hex.begin.mockImplementation(() => new Promise(r => { resolveHex = r; }));
+
+    const begin = f.flow.begin();
+    await f.flow.cancel(true);
+    expect(f.ports.hide).toHaveBeenCalledOnce();
+    expect(f.events.some(e => e.removeId)).toBe(false);
+
+    resolveCapture({ id: 'late', kind: 'image', path: '/tmp/late.png', name: 'late.png', mime: 'image/png' });
+    resolveHex({ code: 0, text: '' });
+    await begin;
+
+    expect(f.events.some(e => e.attachment)).toBe(false);
+    expect(f.flow.state.phase).toBe('cancelled');
+    expect(f.hex.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('chord cancel after capture arrived while Hex is still starting removes capture and hides panel', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    let resolveHex!: (v: { code: number; text: string }) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+    f.hex.begin.mockImplementation(() => new Promise(r => { resolveHex = r; }));
+
+    const begin = f.flow.begin();
+    resolveCapture({ id: 'arrived', kind: 'image', path: '/tmp/a.png', name: 'a.png', mime: 'image/png' });
+    await flush();
+    await f.flow.cancel(true);
+    expect(f.events.at(-1)?.removeId).toBe('arrived');
+    expect(f.ports.hide).toHaveBeenCalledOnce();
+
+    resolveHex({ code: 0, text: '' });
+    await begin;
+    expect(f.flow.state.phase).toBe('cancelled');
+  });
+
+  it('handles code 3 reopening Hex while capture arrives during opening', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    let resolveStart!: (v: { code: number; text: string }) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+    f.hex.begin.mockResolvedValueOnce({ code: 3, text: '' }).mockResolvedValueOnce({ code: 0, text: '' });
+    f.hex.start.mockImplementation(() => new Promise(r => { resolveStart = r; }));
+
+    const begin = f.flow.begin();
+    await flush();
+    expect(f.flow.state.phase).toBe('opening');
+
+    const shot = { id: 'during-open', kind: 'image' as const, path: '/tmp/o.png', name: 'o.png', mime: 'image/png' };
+    resolveCapture(shot);
+    await flush();
+    expect(f.events.some(e => e.attachment?.id === 'during-open' && e.state.phase === 'opening')).toBe(true);
+
+    resolveStart({ code: 0, text: '' });
+    await begin;
+    expect(f.hex.start).toHaveBeenCalledOnce();
+    expect(f.hex.begin).toHaveBeenCalledTimes(2);
+    expect(f.flow.state.phase).toBe('listening');
+  });
+
+  it('handles code 5 (Hex busy) before capture resolves without leaking a late attachment', async () => {
+    let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+    f.hex.begin.mockResolvedValueOnce({ code: 5, text: '' });
+
+    await f.flow.begin(true);
+    expect(f.hex.stop).not.toHaveBeenCalled();
+    expect(f.flow.state).toMatchObject({ phase: 'idle', hexBusy: true });
+
+    resolveCapture({ id: 'too-late', kind: 'image', path: '/tmp/x.png', name: 'x.png', mime: 'image/png' });
+    await flush();
+    expect(f.events.some(e => e.attachment)).toBe(false);
+    expect(f.flow.state).toMatchObject({ phase: 'idle', hexBusy: true });
+  });
+
+  it('keeps permission notice when missing screen permission arrives after listening started', async () => {
+    let resolveCapture!: (v: undefined) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
+
+    const begin = f.flow.begin(true);
+    await flush();
+    expect(f.flow.state).toMatchObject({ phase: 'listening', locked: true });
+
+    resolveCapture(undefined);
+    await begin;
+    expect(f.flow.state).toMatchObject({ phase: 'listening', locked: true, permission: 'screen' });
+    await f.flow.end();
+    expect(f.events.at(-1)).toMatchObject({ text: 'dictado', autoSend: true });
+  });
+
+  it('keeps dictating if capture rejects while already listening, and leaves the text unsent', async () => {
+    let rejectCapture!: (err: Error) => void;
+    const f = fixture();
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise((_, rej) => { rejectCapture = rej; }));
+
+    const begin = f.flow.begin();
+    await flush();
+    expect(f.flow.state.phase).toBe('listening');
+
+    rejectCapture(new Error('Capture failed'));
+    await begin;
+    await flush();
+    expect(f.hex.stop).not.toHaveBeenCalled();
+    expect(f.flow.state.phase).toBe('listening');
+
+    await f.flow.end();
+    expect(f.events.at(-1)).toMatchObject({ text: 'dictado', autoSend: false });
+  });
+
+  it('delivers the dictated text unsent if capture rejects while transcribing', async () => {
+    let rejectCapture!: (err: Error) => void;
+    let resolveStop!: (v: { code: number; text: string }) => void;
+    const f = fixture(vi.fn(() => new Promise(r => { resolveStop = r; })));
+    vi.mocked(f.ports.capture).mockImplementation(() => new Promise((_, rej) => { rejectCapture = rej; }));
+
+    const begin = f.flow.begin();
+    await flush();
+    expect(f.flow.state.phase).toBe('listening');
+
+    const end = f.flow.end();
+    resolveStop({ code: 0, text: 'conservado' });
+    await flush();
+    rejectCapture(new Error('Capture failed'));
+    await Promise.all([begin, end]);
+
+    expect(f.hex.stop).toHaveBeenCalledOnce();
+    expect(f.events.at(-1)).toMatchObject({ text: 'conservado', autoSend: false });
+    expect(f.ports.protect).toHaveBeenLastCalledWith(false);
+  });
+
+  it('launches Hex dictation start without waiting for hideIndicator', async () => {
+    let saved: 'top' | 'bottom' | null = null;
+    const hex = new Hex(process.execPath, { get: () => saved, set: v => { saved = v; } });
+    let resolveGet!: (v: { code: number; text: string }) => void;
+    const calls: string[] = [];
+    vi.spyOn(hex, 'run').mockImplementation(args => {
+      const key = args.slice(0, 2).join(' ');
+      calls.push(key);
+      if (key === 'settings get') return new Promise(r => { resolveGet = r; });
+      if (key === 'dictation start') return Promise.resolve({ code: 0, text: JSON.stringify({ changed: true }) });
+      return Promise.resolve({ code: 0, text: '' });
+    });
+
+    const begin = hex.begin();
+    // Both settings get and dictation start are launched before settings get settles.
+    expect(calls).toEqual(['settings get', 'dictation start']);
+    resolveGet({ code: 0, text: 'bottom' });
+    expect((await begin).code).toBe(0);
+    expect(calls).toEqual(['settings get', 'dictation start', 'settings set']);
+    expect(saved).toBe('bottom');
+  });
+
+  it('does not hide Hex indicator if dictation start returns code 5 before settings get resolves', async () => {
+    let saved: 'top' | 'bottom' | null = null;
+    const hex = new Hex(process.execPath, { get: () => saved, set: v => { saved = v; } });
+    let resolveGet!: (v: { code: number; text: string }) => void;
+    const calls: string[] = [];
+    vi.spyOn(hex, 'run').mockImplementation(args => {
+      const key = args.slice(0, 2).join(' ');
+      calls.push(key);
+      if (key === 'settings get') return new Promise(r => { resolveGet = r; });
+      if (key === 'dictation start') return Promise.resolve({ code: 0, text: JSON.stringify({ changed: false }) });
+      return Promise.resolve({ code: 0, text: '' });
+    });
+
+    const begin = hex.begin();
+    await flush();
+    resolveGet({ code: 0, text: 'bottom' });
+    expect((await begin).code).toBe(5);
+    expect(calls).toEqual(['settings get', 'dictation start']);
+    expect(saved).toBeNull();
+  });
+});

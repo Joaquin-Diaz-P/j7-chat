@@ -90,6 +90,30 @@ final class ShortcutRelease {
         }
     }
 }
+func selectDisplay<T>(
+    _ displays: [T],
+    idOf: (T) -> CGDirectDisplayID,
+    requested: CGDirectDisplayID?,
+    cursor: () -> CGDirectDisplayID?,
+    main: () -> CGDirectDisplayID
+) -> T? {
+    if let requested, let match = displays.first(where: { idOf($0) == requested }) { return match }
+    if let cursorId = cursor(), let match = displays.first(where: { idOf($0) == cursorId }) { return match }
+    let mainId = main()
+    return displays.first(where: { idOf($0) == mainId })
+}
+func displayUnderCursor() -> CGDirectDisplayID? {
+    guard let point = CGEvent(source: nil)?.location else { return nil }
+    var displayId: CGDirectDisplayID = 0
+    var count: UInt32 = 0
+    let status = CGGetDisplaysWithPoint(point, 1, &displayId, &count)
+    return status == .success && count > 0 ? displayId : nil
+}
+func parseDisplayId(_ value: Any?) -> CGDirectDisplayID? {
+    guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+    let raw = number.int64Value
+    return raw > 0 && raw <= Int64(UInt32.max) ? CGDirectDisplayID(raw) : nil
+}
 if CommandLine.arguments.contains("--self-test") {
     let test = Hold()
     func flags(_ code: Int64, _ mask: UInt64) -> CGEvent {
@@ -146,6 +170,17 @@ if CommandLine.arguments.contains("--self-test") {
     keys = [0]; mask = CGEventFlags.maskCommand.rawValue | CGEventFlags.maskShift.rawValue
     shortcut.start(["Command", "Shift"]); precondition(shortcut.active)
     mask = CGEventFlags.maskCommand.rawValue; shortcut.check(); precondition(!shortcut.active && releases == 4)
+    // Display selection: requested id -> cursor display -> main display.
+    let displays: [CGDirectDisplayID] = [10, 20, 30]
+    precondition(selectDisplay(displays, idOf: { $0 }, requested: 20, cursor: { 30 }, main: { 10 }) == 20)
+    precondition(selectDisplay(displays, idOf: { $0 }, requested: 99, cursor: { 30 }, main: { 10 }) == 30)
+    precondition(selectDisplay(displays, idOf: { $0 }, requested: nil, cursor: { 30 }, main: { 10 }) == 30)
+    precondition(selectDisplay(displays, idOf: { $0 }, requested: 99, cursor: { nil }, main: { 10 }) == 10)
+    precondition(selectDisplay(displays, idOf: { $0 }, requested: 99, cursor: { 88 }, main: { 10 }) == 10)
+    precondition(selectDisplay(displays, idOf: { $0 }, requested: 99, cursor: { 88 }, main: { 77 }) == nil)
+    precondition(parseDisplayId(NSNumber(value: UInt32.max)) == UInt32.max)
+    precondition(parseDisplayId(NSNumber(value: 0)) == nil)
+    precondition(parseDisplayId(NSNumber(value: true)) == nil)
     print("hold self-test passed"); exit(0)
 }
 let hold = Hold()
@@ -235,14 +270,23 @@ func command(_ message: [String: Any]) async {
         case "captureDisplayUnderMouse":
             guard let path = message["path"] as? String, let pid = message["pid"] as? Int32 else { throw NSError(domain:"arguments",code:1) }
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let point = NSEvent.mouseLocation
-            guard let screen = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) }),
-                  let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-                  let display = content.displays.first(where: { $0.displayID == number.uint32Value }) else { throw NSError(domain:"display",code:1) }
+            let requestedId = parseDisplayId(message["displayId"])
+            guard let display = selectDisplay(
+                content.displays,
+                idOf: { $0.displayID },
+                requested: requestedId,
+                cursor: displayUnderCursor,
+                main: CGMainDisplayID
+            ) else { throw NSError(domain:"display",code:1) }
             let filter = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == pid }, exceptingWindows: [])
             let config = SCStreamConfiguration()
-            config.width = Int(screen.frame.width * screen.backingScaleFactor)
-            config.height = Int(screen.frame.height * screen.backingScaleFactor)
+            if let mode = CGDisplayCopyDisplayMode(display.displayID), mode.pixelWidth > 0, mode.pixelHeight > 0 {
+                config.width = mode.pixelWidth
+                config.height = mode.pixelHeight
+            } else {
+                config.width = display.width
+                config.height = display.height
+            }
             config.showsCursor = false
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let bitmap = NSBitmapImageRep(cgImage:image)

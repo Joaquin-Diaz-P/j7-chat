@@ -28,12 +28,23 @@ export class Hex {
   }
   status() { return this.run(['status','--json']); }
   start() { return this.run(['start']); }
+  private hiding: Promise<void> | undefined;
+  private hideToken = 0;
   /** Code 5: Hex was already recording a dictation of its own, which J7 must leave alone. */
   async begin() {
-    await this.hideIndicator();
+    const token = ++this.hideToken;
+    const hiding = this.hideIndicator(token);
     let result = await this.run(['dictation','start','--json'], this.shuttingDown ? 1000 : 5000);
     try { if (result.code === 0 && (JSON.parse(result.text) as { changed?: boolean }).changed === false) result = { code: 5, text: '' }; } catch { /* Older Hex: plain reply. */ }
-    if (result.code !== 0) await this.restoreIndicator();
+    if (result.code !== 0) {
+      ++this.hideToken;
+      if (!this.shuttingDown) {
+        await hiding;
+        await this.restoreIndicator();
+      }
+    } else if (!this.shuttingDown) {
+      await hiding;
+    }
     return result;
   }
   async stop() {
@@ -42,15 +53,21 @@ export class Hex {
   }
   // J7's bar shows its own wave while dictating, so Hex's HUD would be a duplicate. The original
   // position is saved before hiding, so a crash mid-dictation is undone at the next launch.
-  private async hideIndicator() {
-    if (!this.indicator || this.indicator.get() || !this.installed()) return;
-    const current = await this.run(['settings','get','indicator_position']);
-    const position = current.text.trim();
-    if (current.code !== 0 || (position !== 'top' && position !== 'bottom')) return;
-    this.indicator.set(position);
-    if ((await this.run(['settings','set','indicator_position','hidden'])).code !== 0) this.indicator.set(null);
+  private hideIndicator(token: number) {
+    const task = (async () => {
+      if (!this.indicator || this.indicator.get() || !this.installed()) return;
+      const current = await this.run(['settings','get','indicator_position'], this.shuttingDown ? 1000 : 5000);
+      const position = current.text.trim();
+      if (token !== this.hideToken || this.shuttingDown || current.code !== 0 || (position !== 'top' && position !== 'bottom')) return;
+      this.indicator.set(position);
+      if ((await this.run(['settings','set','indicator_position','hidden'], this.shuttingDown ? 1000 : 5000)).code !== 0) this.indicator.set(null);
+    })().finally(() => { if (this.hiding === task) this.hiding = undefined; });
+    this.hiding = task;
+    return task;
   }
   async restoreIndicator() {
+    ++this.hideToken;
+    await this.hiding;
     const position = this.indicator?.get();
     if (!position || !this.installed()) return;
     if ((await this.run(['settings','set','indicator_position',position])).code === 0) this.indicator!.set(null);

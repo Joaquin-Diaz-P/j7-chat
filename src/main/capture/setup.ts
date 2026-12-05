@@ -1,4 +1,4 @@
-import { app, globalShortcut, ipcMain, shell } from 'electron';
+import { app, globalShortcut, ipcMain, screen, shell } from 'electron';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { unlink } from 'node:fs/promises';
@@ -21,21 +21,21 @@ export function setupCapture(panel: Panel, attachments: AttachmentStore, setting
   const check = async (kind: 'screen'|'input') => {
     const reply = await helper.request('permissions');
     if (!reply[kind]) {
-      permission = kind; panel.show(); emit({state:{phase:'idle',seconds:0,permission:kind}});
+      permission = kind; panel.show(); emit({state:{...flows.state,permission:kind}});
       return false;
     }
     if (permission === kind) { permission = undefined; emit({state:{...flows.state,permission:null}}); }
     return true;
   };
+  const cursorDisplayId = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
   const flows = new CaptureFlows({
     visible:()=>panel.window.isVisible(), show:()=>panel.show(), hide:()=>panel.hide(),
     protect:value=>{ panel.suppressHide = value; }, emit,
-    capture:async()=>{
+    capture:async(displayId = cursorDisplayId())=>{
       if (!await check('screen')) return undefined;
-      panel.hide(); await new Promise(resolve=>setTimeout(resolve,180));
       const path = join(tmpdir(),randomUUID()+'.png');
       try {
-        const reply = await helper.request('captureDisplayUnderMouse',{path,pid:process.pid});
+        const reply = await helper.request('captureDisplayUnderMouse',{path,pid:process.pid,displayId});
         if (!reply.ok) throw new Error('Capture');
         const files = await attachments.ingest([path]); return files[0]!;
       } finally { await unlink(path).catch(()=>{}); }
@@ -47,9 +47,9 @@ export function setupCapture(panel: Panel, attachments: AttachmentStore, setting
   });
   helper.on('spaceChanged',()=>panel.spaceChanged());
   helper.on('shortcutReleased',()=>panel.endShortcut());
-  helper.on('holdStart',()=>{ if (!flows.locked && hex.installed()) void flows.begin(); });
+  helper.on('holdStart',()=>{ const displayId = cursorDisplayId(); if (!flows.locked && hex.installed()) void flows.begin(false, true, displayId); });
   // Double tap locks the recording; a later tap (or Enter in the bar) finishes and sends it.
-  helper.on('doubleTap',()=>{ if (hex.installed() && ['idle','cancelled','empty','failed'].includes(flows.state.phase)) void flows.begin(true); });
+  helper.on('doubleTap',()=>{ const displayId = cursorDisplayId(); if (hex.installed() && ['idle','cancelled','empty','failed'].includes(flows.state.phase)) void flows.begin(true, true, displayId); });
   helper.on('tap',()=>{ if (flows.locked) void flows.end(); });
   helper.on('holdEnd',()=>{void flows.end();});
   helper.on('holdCancel',()=>{if (['capturing','opening','listening'].includes(flows.state.phase)) void flows.cancel(true);});
@@ -81,12 +81,13 @@ export function setupCapture(panel: Panel, attachments: AttachmentStore, setting
   });
   helper.start();
   void helper.watch(modifierCodes[settings.value.voiceModifier]!).catch(()=>{});
-  globalShortcut.register(settings.value.captureShortcut,()=>{void flows.question();});
+  const captureQuestion = () => { void flows.question(cursorDisplayId()); };
+  globalShortcut.register(settings.value.captureShortcut, captureQuestion);
   const activatePanel = () => {
     if (!panel.beginShortcut()) return;
     void helper.request('watchShortcutRelease', { modifiers: settings.value.shortcut.split('+').slice(0,-1) })
       .then(reply => { if (!reply.ok) panel.endShortcut(true); })
       .catch(()=>panel.endShortcut(true));
   };
-  return { activatePanel, question:()=>{void flows.question();}, rebind:async()=>{await helper.watch(modifierCodes[settings.value.voiceModifier]!);}, dispose:async()=>{const stopped = flows.dispose(); helper.dispose(); await stopped;} };
+  return { activatePanel, question: captureQuestion, rebind:async()=>{await helper.watch(modifierCodes[settings.value.voiceModifier]!);}, dispose:async()=>{const stopped = flows.dispose(); helper.dispose(); await stopped;} };
 }
