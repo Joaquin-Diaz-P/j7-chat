@@ -61,7 +61,7 @@ else {
     .whenReady()
     .then(async () => {
       if (exiting) return;
-      await app.dock?.show();
+      app.setActivationPolicy?.("accessory");
       const paths = await ensurePaths();
       if (exiting) return;
       const log = createLogger(paths.data);

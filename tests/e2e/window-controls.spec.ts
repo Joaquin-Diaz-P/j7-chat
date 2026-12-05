@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('compact drops fit the card, manual pin ends on collapse, and Dock stays visible', async () => {
+test('compact drops fit the card, manual pin ends on collapse, and Dock stays hidden', async () => {
   const data = await mkdtemp(join(tmpdir(), 'j7-window-controls-'));
   await writeFile(join(data, 'settings.json'), JSON.stringify({firstRunDone:true,pinned:true,positionsVersion:2}));
   const env: Record<string,string> = {...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string,string] => typeof entry[1] === 'string')),J7_MOCK:'1',J7_TEST:'1',J7_DATA_DIR:data};
@@ -15,7 +15,7 @@ test('compact drops fit the card, manual pin ends on collapse, and Dock stays vi
     await expect(page.locator('.shell')).toHaveClass(/compact/);
     const pinned = async () => JSON.parse(await readFile(join(data,'settings.json'),'utf8')).pinned;
     await expect.poll(pinned).toBe(false);
-    await expect.poll(() => app.evaluate(({app}) => app.dock?.isVisible())).toBe(true);
+    await expect.poll(() => app.evaluate(({app}) => app.dock?.isVisible())).toBe(false);
 
     const input = page.locator('.composer textarea');
     const position = async () => {

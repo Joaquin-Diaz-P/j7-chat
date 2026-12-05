@@ -25,11 +25,14 @@ export function setupSettings(settings: SettingsStore, panel: Panel, chat: ChatS
  app.on('will-quit',()=>helper.dispose());
  const permissions = () => helper.request('permissions').catch(()=>({screen:false,input:false}));
  opener = section => {
-  if(window && !window.isDestroyed()) { if(section){const contents=window.webContents;const select=()=>{if(!contents.isDestroyed())contents.send('settings:section',section);};if(contents.isLoading())contents.once('did-finish-load',select);else select();} window.show(); window.focus(); return; }
+  if(window && !window.isDestroyed()) { if(section){const contents=window.webContents;const select=()=>{if(!contents.isDestroyed())contents.send('settings:section',section);};if(contents.isLoading())contents.once('did-finish-load',select);else select();} app.focus?.({ steal: true }); window.show(); window.focus(); return; }
   window = new BrowserWindow({width:760,height:540,titleBarStyle:"hiddenInset",backgroundColor:(settings.value.theme==='dark' || (settings.value.theme==='system' && nativeTheme.shouldUseDarkColors))?"#000000":"#fdfdfd",title:s.settingsTitle,webPreferences:{preload:join(import.meta.dirname,'../preload/index.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   window.on('page-title-updated',e=>e.preventDefault());
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   window.webContents.on('will-navigate',e=>e.preventDefault());
+  app.focus?.({ steal: true });
+  window.show();
+  window.focus();
   const url=process.env.ELECTRON_RENDERER_URL;
   const hash='/settings'+(section?'?section='+section:'');
   void (url ? window.loadURL(url+'#'+hash) : window.loadFile(join(import.meta.dirname,'../renderer/index.html'),{hash})).catch(()=>console.error('Settings load failed'));

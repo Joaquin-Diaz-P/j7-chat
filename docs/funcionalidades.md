@@ -10,7 +10,7 @@ Si algo no está aquí ni en [especificacion.md](especificacion.md), no se imple
 
 **A1 · Solo en la barra de menús**
 - Muestra un ícono monocromo en la barra de menús, creado a partir de `assets/icon.svg` como imagen de plantilla, para que se adapte al tema claro y oscuro.
-- No aparece en el Dock ni en `⌘ Tab` (`LSUIElement`, más `app.dock.hide()` en desarrollo).
+- Sin Dock ni `⌘ Tab`, solo barra de menús (`LSUIElement: true` y `app.setActivationPolicy('accessory')` en desarrollo).
 - **Se comprueba:** con la app abierta, el Dock y `⌘ Tab` no la muestran, y el ícono se ve bien en los dos temas.
 
 **A2 · Menú del ícono**

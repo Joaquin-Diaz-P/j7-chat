@@ -71,7 +71,10 @@ export class Panel {
     });
     this.window.setIgnoreMouseEvents(true, { forward: true });
     this.window.setAlwaysOnTop(true, "floating");
-    this.window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    this.window.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+      skipTransformProcessType: true,
+    });
     // A Space transition also blurs panels. Only an actual outside click dismisses
     // this window; the native helper observes clicks even when another app is active.
     this.window.on("focus", () => { this.outsideInteraction = false; });
@@ -157,6 +160,26 @@ export class Panel {
         dark: nativeTheme.shouldUseDarkColors,
       });
   }
+  private cursorDisplay() {
+    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  }
+  private isOnCursorDisplay() {
+    return !this.displayId || String(this.cursorDisplay().id) === this.displayId;
+  }
+  private prepareDisplay(display: Electron.Display) {
+    this.displayId = String(display.id);
+    // Filling lasts until the panel hides or moves to another display; it reopens at the size chosen by hand.
+    this.restore = undefined;
+    const saved = this.settings.value.positions[this.displayId];
+    const area = display.workArea;
+    this.anchor = validAnchor(area, saved) ?? defaultAnchor(area);
+    if (saved && this.anchor !== saved) {
+      const positions = { ...this.settings.value.positions };
+      delete positions[this.displayId];
+      this.settings.update({ positions });
+    }
+    return area;
+  }
   show() {
     this.outsideInteraction = false;
     const interruptedHide = !!this.hideTimer;
@@ -169,28 +192,25 @@ export class Panel {
     const focused = BrowserWindow.getFocusedWindow();
     this.previousWindow = focused && focused !== this.window ? focused : undefined;
     if (this.window.isVisible()) {
+      const display = this.displayId ? this.cursorDisplay() : undefined;
+      if (display && String(display.id) !== this.displayId) {
+        const area = this.prepareDisplay(display);
+        this.layout(
+          this.expanded ? 680 : this.compactHeight,
+          this.settings.value.historyOpen,
+          area,
+        );
+      }
       this.updateCapture();
       this.window.focus();
       this.notify(true, interruptedHide);
       return;
     }
-    const display = screen.getDisplayNearestPoint(
-      screen.getCursorScreenPoint(),
-    );
-    this.displayId = String(display.id);
+    const display = this.cursorDisplay();
     const resume = this.clock.shouldResume(!!this.chat.snapshot().chatId);
     if (!resume) this.chat.newChat();
-    // Filling lasts until the panel hides; it reopens at the size chosen by hand.
-    this.restore = undefined;
-    const saved = this.settings.value.positions[this.displayId];
-    const area = display.workArea;
-    this.anchor = validAnchor(area, saved) ?? defaultAnchor(area);
-    if (saved && this.anchor !== saved) {
-      const positions = { ...this.settings.value.positions };
-      delete positions[this.displayId];
-      this.settings.update({ positions });
-    }
-    this.layout(this.settings.value.historyOpen || this.chat.snapshot().messages.length ? 680 : (resume ? this.compactHeight : 106), this.settings.value.historyOpen);
+    const area = this.prepareDisplay(display);
+    this.layout(this.settings.value.historyOpen || this.chat.snapshot().messages.length ? 680 : (resume ? this.compactHeight : 106), this.settings.value.historyOpen, area);
     this.updateCapture();
     if (this.regions[0]) updateGlass(this.window, this.regions[0], nativeTheme.shouldUseDarkColors, 0);
     this.window.show();
@@ -202,7 +222,7 @@ export class Panel {
     // macOS repeats global shortcut callbacks while the key remains down.
     if (this.shortcutDownAt !== undefined) return false;
     this.shortcutDownAt = Date.now();
-    this.shortcutShouldToggle = !this.hideTimer && this.window.isVisible() && this.window.isFocused();
+    this.shortcutShouldToggle = !this.hideTimer && this.window.isVisible() && this.window.isFocused() && this.isOnCursorDisplay();
     if (!this.shortcutShouldToggle) this.show();
     return true;
   }
@@ -236,7 +256,7 @@ export class Panel {
   }
   toggle() {
     if (this.hideTimer) { this.show(); return; }
-    if (this.window.isVisible() && this.window.isFocused()) this.hide();
+    if (this.window.isVisible() && this.window.isFocused() && this.isOnCursorDisplay()) this.hide();
     else this.show();
   }
   hide() {
@@ -296,7 +316,7 @@ export class Panel {
     this.updateCapture();
     if(this.displayId && this.anchor) this.settings.update({positions:{...this.settings.value.positions,[this.displayId]:this.anchor}});
   }
-  layout(height: number, history: boolean) {
+  layout(height: number, history: boolean, displayArea?: Area) {
     this.expanded = height >= 680 || history;
     if (!this.expanded && this.restore) this.restore = undefined;
     this.cardHeight = height;
@@ -306,9 +326,9 @@ export class Panel {
       if (this.settings.value.pinned) this.settings.update({ pinned: false });
     }
     if (!this.anchor) return;
-    const area = this.displayFor(this.anchor).workArea;
+    const area = displayArea ?? this.displayFor(this.anchor).workArea;
     // Filling is a temporary state: the remembered size stays the one the user chose by hand.
-    const size = !this.expanded ? undefined : this.restore ? {width:area.width,height:area.height} : this.settings.value.sizes[this.displayId ?? ''] ?? {width:history?780:520,height:680};
+    const size = !this.expanded ? undefined : this.restore ? {width:area.width,height:area.height} : this.settings.value.sizes?.[this.displayId ?? ''] ?? {width:history?780:520,height:680};
     const layout = cardLayout(area, this.anchor, height, history, size);
     this.cardWidth = layout.card.width;
     this.cardHeight = layout.card.height;

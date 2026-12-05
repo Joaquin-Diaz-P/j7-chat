@@ -2,13 +2,16 @@ import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  order: [] as string[],
   panel: { show: vi.fn(), setActivatePreviousApp: vi.fn(), window: { webContents: { on: vi.fn() } } },
   activatePreviousApp: vi.fn(async () => true),
 }));
 vi.mock('electron', () => ({
   app: Object.assign(new EventEmitter(), {
     setName: vi.fn(), requestSingleInstanceLock: () => true,
-    whenReady: async () => {}, dock: { show: vi.fn() },
+    whenReady: async () => {},
+    dock: { show: vi.fn() },
+    setActivationPolicy: vi.fn((policy: string) => { mocks.order.push(`policy:${policy}`); }),
     getAppPath: () => '/unused',
   }),
   protocol: { registerSchemesAsPrivileged: vi.fn() }, globalShortcut: {},
@@ -33,12 +36,12 @@ vi.mock('../../src/main/chat/service.js', () => ({ ChatService: class {
   catalog = { refresh: async () => {}, snapshot: () => ({ statuses: {} }) };
   start() {}
 } }));
-vi.mock('../../src/main/window.js', () => ({ Panel: class { constructor() { return mocks.panel; } } }));
+vi.mock('../../src/main/window.js', () => ({ Panel: class { constructor() { mocks.order.push('panel'); return mocks.panel; } } }));
 vi.mock('../../src/main/ipc.js', () => ({ registerIpc: vi.fn() }));
 vi.mock('../../src/main/shortcuts.js', () => ({ registerShortcut: vi.fn() }));
 vi.mock('../../src/main/tray.js', () => ({ createTray: vi.fn() }));
 
-it('Dock activation opens the bar only without visible windows, using Settingsâ€™ activation callback', async () => {
+it('sets accessory activation policy before creating Panel without showing Dock, and handles activate', async () => {
   vi.stubEnv('J7_DATA_DIR', '');
   vi.stubEnv('J7_TEST', '');
   const termListeners = process.listeners('SIGTERM');
@@ -47,6 +50,9 @@ it('Dock activation opens the bar only without visible windows, using Settingsâ€
     await import('../../src/main/index.js');
     const { app } = await import('electron');
     await vi.waitFor(() => expect(mocks.panel.setActivatePreviousApp).toHaveBeenCalledWith(mocks.activatePreviousApp));
+    expect(app.setActivationPolicy).toHaveBeenCalledExactlyOnceWith('accessory');
+    expect(app.dock?.show).not.toHaveBeenCalled();
+    expect(mocks.order).toEqual(['policy:accessory', 'panel']);
     app.emit('activate', {}, true);
     expect(mocks.panel.show).not.toHaveBeenCalled();
     app.emit('activate', {}, false);

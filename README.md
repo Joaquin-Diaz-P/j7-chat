@@ -49,7 +49,7 @@ Necesitas al menos uno: Claude Code, Codex o Antigravity CLI. Hex es opcional: s
    xattr -dr com.apple.quarantine "/Applications/J7 Chat.app"
    ```
 
-J7 tiene un ícono en la barra de menús y también aparece en el Dock.
+J7 vive solo en la barra de menús, sin ícono en el Dock ni en `⌘ Tab`.
 
 **2. Conecta tu cuenta de Claude, ChatGPT o Google**
 

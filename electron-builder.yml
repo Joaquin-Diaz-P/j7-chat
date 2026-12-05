@@ -31,7 +31,7 @@ mac:
     - target: dmg
       arch: arm64
   extendInfo:
-    LSUIElement: false
+    LSUIElement: true
     NSScreenCaptureUsageDescription: J7 Chat captura la zona elegida de la pantalla para adjuntarla a tu pregunta.
     NSMicrophoneUsageDescription: J7 Chat mide el volumen de tu voz mientras dictas con Hex para animar la onda. No graba ni guarda audio; Hex transcribe.
 dmg:

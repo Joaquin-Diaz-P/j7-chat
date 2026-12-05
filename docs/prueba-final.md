@@ -11,7 +11,7 @@ Antes de empezar, cierra cualquier J7 que esté abierta (menú del ícono → Sa
 3. Expulsa el disco "J7 Chat" del Finder.
 4. Abre Aplicaciones, haz **clic derecho en J7 Chat → Abrir** y confirma con **Abrir**.
    - Si macOS no muestra el botón Abrir, ve a Ajustes del Sistema → Privacidad y seguridad, baja hasta el final y aprieta **Abrir igualmente**.
-5. Tiene que aparecer el ícono de J7 en la barra de menús (arriba a la derecha), también en el Dock, y la barra abierta con el aviso "Aprieta ⌥ Espacio para abrir J7 desde cualquier app", que se va solo a los pocos segundos.
+5. Tiene que aparecer el ícono de J7 solo en la barra de menús (arriba a la derecha), sin ícono en el Dock ni en `⌘ Tab`, y la barra abierta con el aviso "Aprieta ⌥ Espacio para abrir J7 desde cualquier app", que se va solo a los pocos segundos.
 6. Cierra la barra con `Esc` y vuelve a abrirla con `⌥ Espacio`. Tiene que abrirse sin el aviso: el aviso sale una sola vez.
 
 ## 2. Permisos
@@ -116,3 +116,11 @@ Antes de empezar, cierra cualquier J7 que esté abierta (menú del ícono → Sa
 2. En una ejecución de desarrollo con `J7_MOCK=1`, Conexiones debe identificar los proveedores simulados sin mostrar falsos errores de Claude o Codex.
 3. Abre Finder → Ir → Ir a la carpeta… y pega `~/Library/Application Support/J7 Chat`: `j7.db` contiene el historial y `attachments/` las copias. No moverlos con J7 abierta.
 4. Prueba `⌘ ,` desde el campo de texto de la barra. Se agregó un manejo en el proceso principal; la prueba física previa que falló solo se cierra cuando este paso se compruebe con teclado real.
+
+## 11. Pantalla completa y varias pantallas
+
+1. Pon tres apps distintas en pantalla completa (por ejemplo Safari, Vista Previa y Notas) y recorre sus Spaces.
+2. En cada una, aprieta `⌥ Espacio`. La barra tiene que aparecer ahí mismo, encima de la app en pantalla completa, sin saltar al escritorio ni a otro Space, con el teclado listo para escribir.
+3. Esconde la barra con `Esc` o `⌥ Espacio`. El foco tiene que volver a la app en pantalla completa sin cambiar de Space.
+4. Con dos pantallas y la barra abierta y fijada (📌) con un chat en curso, mueve el mouse a la otra pantalla y aprieta `⌥ Espacio`. La barra tiene que trasladarse a la pantalla del mouse conservando el chat, el borrador, los adjuntos y el modo expandido.
+5. En esa misma pantalla, un toque corto de `⌥ Espacio` con la barra enfocada tiene que volver a esconderla.

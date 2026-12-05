@@ -29,7 +29,7 @@ J7 no usa API keys. Habla con los programas que ya están instalados en el Mac:
 - **Cómo se esconde:** con `Esc`, con el mismo atajo o al hacer clic fuera. El botón 📌 "mantener visible" la deja encima de todo.
 - **Posición:** si el usuario la arrastra, J7 recuerda dónde la dejó.
 - **Al abrir:** si pasaron menos de 5 minutos desde que se escondió, muestra el último chat. Si pasó más tiempo, muestra la barra vacía. `⌘ N` empieza un chat nuevo.
-- **Presencia en el Mac:** ícono en la barra de menús y en el Dock. El menú tiene Abrir, Ajustes y Salir. La app arranca sola al iniciar sesión.
+- **Presencia en el Mac:** sin Dock ni `⌘ Tab`, solo barra de menús. El menú tiene Abrir, Ajustes y Salir. La app arranca sola al iniciar sesión.
 
 ## Modelos
 
