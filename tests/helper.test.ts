@@ -26,3 +26,46 @@ require('readline').createInterface({input:process.stdin}).on('line',line=>{
   try {expect((await helper.request('generateTitle')).title).toBe('Supresión de la ovulación y fecundación');}
   finally {helper.dispose();await rm(dir,{recursive:true,force:true});}
 });
+
+it('toggles watchPointerDown and replays enabled state only after restart (Q14)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'j7-pointer-watch-'));
+  const binary = join(dir, 'helper');
+  const logFile = join(dir, 'commands.jsonl');
+  await writeFile(binary, `#!/usr/bin/env node
+const fs = require('node:fs');
+const r = require('node:readline').createInterface({ input: process.stdin });
+r.on('line', line => {
+  const m = JSON.parse(line);
+  fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ command: m.command, enabled: m.enabled }) + '\\n');
+  if (m.command === 'crash') process.exit(1);
+  console.log(JSON.stringify({ id: m.id, ok: true, enabled: m.enabled === true }));
+});`);
+  await chmod(binary, 0o700);
+  const helper = new NativeHelper(binary);
+  try {
+    expect((await helper.watchPointerDown(true)).ok).toBe(true);
+    await expect(helper.request('crash')).rejects.toThrow('disconnected');
+    await new Promise(r => setTimeout(r, 1200));
+    await helper.request('permissions');
+    const { readFile } = await import('node:fs/promises');
+    const entries = (await readFile(logFile, 'utf8')).trim().split('\n').map(l => JSON.parse(l) as { command: string; enabled?: boolean });
+    expect(entries.filter(e => e.command === 'watchPointerDown')).toEqual([
+      { command: 'watchPointerDown', enabled: true },
+      { command: 'watchPointerDown', enabled: true },
+    ]);
+
+    expect((await helper.watchPointerDown(false)).ok).toBe(true);
+    await expect(helper.request('crash')).rejects.toThrow('disconnected');
+    await new Promise(r => setTimeout(r, 1200));
+    await helper.request('permissions');
+    const afterDisable = (await readFile(logFile, 'utf8')).trim().split('\n').map(l => JSON.parse(l) as { command: string; enabled?: boolean });
+    expect(afterDisable.filter(e => e.command === 'watchPointerDown')).toEqual([
+      { command: 'watchPointerDown', enabled: true },
+      { command: 'watchPointerDown', enabled: true },
+      { command: 'watchPointerDown', enabled: false },
+    ]);
+  } finally {
+    helper.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

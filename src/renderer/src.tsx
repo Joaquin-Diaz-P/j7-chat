@@ -4,6 +4,7 @@ import { levels } from "../shared/effort.js";
 import { isSettingsShortcut } from "../shared/shortcut.js";
 import { SettingsView } from "./settings-view.js";
 import { voiceDelivery } from "./voice-delivery.js";
+import { clipboardHasAttachment } from "./paste.js";
 import { History } from "./components/History.js";
 import { Mic, LoaderCircle, ArrowUp, Copy, Check, RotateCcw, ArrowLeftRight, Pencil, AlertTriangle, Menu, Paperclip, X, Minus, Square, Plus, Pin, ArrowDown, FileText, File, FileUp, SquareDashed, Maximize2, Minimize2 } from "lucide-react";
 import { effortLabel, ModelSelector } from "./components/ModelSelector.js";
@@ -128,13 +129,6 @@ function App() {
   const conversation = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let pending: Parameters<ReturnType<typeof useChat.getState>["event"]>[0][] = [];
-    const flush = () => {
-      clearTimeout(timer); timer = undefined;
-      for (const event of pending) useChat.getState().event(event);
-      pending = [];
-    };
     const disposers = [
       window.j7.onHiding(() => setHiding(true)),
       window.j7.onCapture(event => {
@@ -144,8 +138,8 @@ function App() {
         if (event.removeId) setAttachments(files => files.filter(f => f.id !== event.removeId));
         if (event.text) { setDraft(text => [text,event.text].filter(Boolean).join('\n')); pendingVoice.current = !!event.autoSend; }
       }),
-      window.j7.onSnapshot((snapshot) => { flush(); useChat.getState().setSnapshot(snapshot); }),
-      window.j7.onChat((event) => { pending.push(event); timer ??= setTimeout(flush, 34); }),
+      window.j7.onSnapshot((snapshot) => useChat.getState().setSnapshot(snapshot)),
+      window.j7.onChat((event) => useChat.getState().event(event)),
       window.j7.onPanel((state) => {
         const wasHistoryOpen = historyRef.current;
         setPinned(state.pinned);
@@ -165,7 +159,7 @@ function App() {
       .then((snapshot) => useChat.getState().setSnapshot(snapshot));
     window.j7.ready();
     void window.j7.captureAction("status");
-    return () => { clearTimeout(timer); disposers.forEach((dispose) => dispose()); };
+    return () => { disposers.forEach((dispose) => dispose()); };
   }, []);
   useEffect(() => {
     if (!appeared || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -219,10 +213,20 @@ function App() {
     return () => { clearTimeout(timer); cancelIdleCallback(idle); };
   }, [appeared]);
   useEffect(() => {
-    const moved = () => window.j7.pointerMoved();
+    let frame = 0;
+    const flush = () => { frame = 0; window.j7.pointerMoved(); };
+    const moved = () => { if (!frame) frame = requestAnimationFrame(flush); };
+    const left = () => {
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      window.j7.pointerMoved();
+    };
     window.addEventListener("mousemove", moved);
-    window.addEventListener("mouseleave", moved);
-    return () => { window.removeEventListener("mousemove", moved); window.removeEventListener("mouseleave", moved); };
+    window.addEventListener("mouseleave", left);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("mousemove", moved);
+      window.removeEventListener("mouseleave", left);
+    };
   }, []);
   const lastRegions = useRef("");
   useEffect(() => {
@@ -254,7 +258,7 @@ function App() {
     shell.addEventListener('animationstart', schedule);
     shell.addEventListener('transitionrun', schedule);
     window.addEventListener('resize', schedule);
-    const mutations = new MutationObserver(schedule); mutations.observe(document.body, { childList: true, subtree: true });
+    const mutations = new MutationObserver(schedule); mutations.observe(document.body, { childList: true, subtree: false });
     schedule();
     return () => {
       mutations.disconnect();
@@ -449,7 +453,7 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
           <button title={s.pin} aria-label={s.pin} aria-pressed={pinned} onClick={() => window.j7.setPinned(!pinned)}><Pin size={16}/></button>
         </div>
       </header>
-    <div className="history-reveal" inert={!(expanded && historyOpen)}><History open={expanded && historyOpen} current={chat.chatId} revision={chat.messages} focus={searchFocus} onSelect={()=>{following.current=true;setDraft("");setAttachments([]);}}/></div>
+    <div className="history-reveal" inert={!(expanded && historyOpen)}><History open={expanded && historyOpen} current={chat.chatId} revision={chat.historyRevision ?? 0} focus={searchFocus} onSelect={()=>{following.current=true;setDraft("");setAttachments([]);}}/></div>
     <div className="panel"  ref={content}
       onDragOver={event => { event.preventDefault(); setDragging(true); }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
@@ -504,10 +508,11 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
           hidden={dictating || transcribing}
           onClick={() => setCollapsed(false)}
           onPaste={event => {
+            if (!clipboardHasAttachment(event.clipboardData)) return;
             event.preventDefault();
             const text = event.clipboardData.getData("text/plain");
             const start = event.currentTarget.selectionStart, end = event.currentTarget.selectionEnd;
-            void attach("paste").then(count => { if (!count && text) { setCollapsed(false); setDraft(value => value.slice(0, start) + text + value.slice(end)); } });
+            void attach("paste").then(count => { if (count === 0 && text) { setCollapsed(false); setDraft(value => value.slice(0, start) + text + value.slice(end)); } });
           }}
           aria-label={s.input}
           placeholder={capture.phase === 'empty' ? s.captureEmpty : s.newPlaceholder}

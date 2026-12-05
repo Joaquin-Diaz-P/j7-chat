@@ -27,6 +27,8 @@ export class ChatService {
   private disposed = false;
   private legacyModel: ModelInfo | undefined;
   private welcome: string | undefined;
+  private historyRevision = 0;
+  touchHistory() { this.historyRevision++; }
   constructor(
     source: ModelCatalog | ChatProvider,
     private emit: (event: ChatEnvelope) => void,
@@ -47,7 +49,7 @@ export class ChatService {
     const history = this.store as ChatStore & {list?: (query:string, offset:number)=>{id:string;titleSource:string;title:string}[];rename?: (id:string,title:string,manual:boolean)=>void};
     if(this.titleGenerator && history.list) for(let offset=0;;offset+=200) {
       const rows=history.list("",offset); if(!rows.length)break;
-      for(const row of rows) if((!row.title.trim() && row.titleSource!=="manual") || row.title.includes("\uFFFD")) { const question=this.store.listMessages(row.id).find(m=>m.role==="user"); if(question)void this.titleGenerator(question.text).then(title=>{history.rename?.(row.id,title,false);this.notify();}).catch(()=>{}); }
+      for(const row of rows) if((!row.title.trim() && row.titleSource!=="manual") || row.title.includes("\uFFFD")) { const question=this.store.listMessages(row.id).find(m=>m.role==="user"); if(question)void this.titleGenerator(question.text).then(title=>{history.rename?.(row.id,title,false);this.historyRevision++;this.notify();}).catch(()=>{}); }
     }
     void this.catalog.refresh().catch(() => {}).finally(() => this.notify());
     this.warmup = setTimeout(() => { const model = this.selectedModel(); void this.catalog.prewarm(model?.provider).catch(() => {}).finally(() => this.prewarm()); }, 5_000);
@@ -72,7 +74,7 @@ export class ChatService {
     const turn = chat ? this.active.get(chat.id) : undefined;
     const model = this.selectedModel(chat);
     const messages = chat ? this.store.listMessages(chat.id).map(m => m.id === turn?.message.id ? structuredClone(turn.message) : m) : [];
-    return { chatId: this.chatId, messages, active: !!turn, queued: turn?.queued ?? false,
+    return { chatId: this.chatId, messages, active: !!turn, historyRevision: this.historyRevision, queued: turn?.queued ?? false,
       ...(model ? { model: modelKey(model), providerLabel: model.label } : {}),
       webSearch: true, effort: chat?.effort ?? (model ? initialEffort(model, this.settings?.value.effortByModel) : "low"), catalog: this.catalog.snapshot(),
       ...(this.warning ? { warning: this.warning } : {}) };
@@ -131,6 +133,7 @@ export class ChatService {
     this.warning = undefined;
     const question: Message = { id: randomUUID(), role: "user", text, attachments, status: "complete" };
     this.store.appendMessage(chat.id, question);
+    this.historyRevision++;
     this.launch(chat, model, question);
   }
   private launch(chat: Chat, model: ModelInfo, question: Message) {
@@ -154,11 +157,12 @@ export class ChatService {
     }).finally(() => {
       if (message.status === "queued" || message.status === "streaming") message.status = turn.controller.signal.aborted ? "stopped" : "complete";
       this.store.updateMessage(chat.id, message.id, message);
+      this.historyRevision++;
       this.active.delete(chat.id);
       if (this.store.listMessages(chat.id).filter(m=>m.role==="user").length===1 && this.titleGenerator) {
         void this.titleGenerator(question.text).then(title=>{
           const store=this.store as ChatStore & {rename?: (id:string,title:string,manual:boolean)=>void};
-          store.rename?.(chat.id,title,false); this.notify();
+          store.rename?.(chat.id,title,false); this.historyRevision++; this.notify();
         });
       }
       this.notify();
@@ -277,6 +281,7 @@ export class ChatService {
     const turn=this.active.get(id); turn?.controller.abort();
     if(turn)await this.waitForIdle();
     remove();
+    this.historyRevision++;
     if(this.chatId===id)this.newChat(); else this.notify();
   }
   stop() {

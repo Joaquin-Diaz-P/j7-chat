@@ -283,3 +283,54 @@ it("logs effort adjustment only when a turn executes",async()=>{
  runner.send("otra");await runner.waitForIdle();expect(log).toHaveBeenCalledExactlyOnceWith("effort-adjusted");
  } finally {await runner.dispose();await service.dispose();}
 });
+
+it("updates historyRevision on chat creation, message finish, title update and removal, never on streaming tokens (Q13)", async () => {
+ let release!: () => void;
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ const provider = new RecordingProvider("claude");
+ provider.script = async function* () {
+  yield { type: "text-delta", text: "uno " };
+  yield { type: "text-delta", text: "dos " };
+  yield { type: "thinking-delta", text: "pienso" };
+  await gate;
+  yield { type: "text-delta", text: "tres" };
+  yield { type: "done" };
+ };
+ const { service, store } = await setup([provider]);
+ let resolveTitle!: (t: string) => void;
+ service.titleGenerator = () => new Promise(resolve => { resolveTitle = resolve; });
+ try {
+  const initial = service.snapshot().historyRevision!;
+  service.send("pregunta");
+  const afterSend = service.snapshot().historyRevision!;
+  expect(afterSend).toBeGreaterThan(initial);
+
+  // Wait for streaming deltas to arrive while turn is still open.
+  await vi.waitFor(() => expect(service.snapshot().messages.at(-1)?.text).toContain("dos"));
+  expect(service.snapshot().historyRevision).toBe(afterSend);
+
+  // Finish the turn -> revision increments once for finished message.
+  release();
+  await service.waitForIdle();
+  const afterFinish = service.snapshot().historyRevision!;
+  expect(afterFinish).toBeGreaterThan(afterSend);
+
+  // Async title generation -> revision increments once for title update.
+  resolveTitle("Título generado");
+  await vi.waitFor(() => expect(service.snapshot().historyRevision).toBeGreaterThan(afterFinish));
+  const afterTitle = service.snapshot().historyRevision!;
+
+  // Selecting/creating empty chat view does not bump revision.
+  const id = service.snapshot().chatId!;
+  service.newChat();
+  expect(service.snapshot().historyRevision).toBe(afterTitle);
+  service.selectChat(id);
+  expect(service.snapshot().historyRevision).toBe(afterTitle);
+
+  // Deleting the chat bumps revision.
+  await service.removeChat(id, () => {});
+  expect(service.snapshot().historyRevision).toBeGreaterThan(afterTitle);
+ } finally {
+  await service.dispose();
+ }
+});

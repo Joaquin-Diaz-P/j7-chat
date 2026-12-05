@@ -1,4 +1,4 @@
-import { updateGlass } from "./native/glass.js";
+import { isPreviewVisible, updateGlass } from "./native/glass.js";
 import { capturesScreenPoint, type HitRect } from "../shared/hit-test.js";
 import { defaultAnchor, canvasAnchor, validAnchor, cardLayout, resizeCard } from "./window-geometry.js";
 import { app, BrowserWindow, screen, nativeTheme } from "electron";
@@ -42,6 +42,8 @@ export class Panel {
   private spaceFocusTimer: ReturnType<typeof setTimeout> | undefined;
   private previousWindow: BrowserWindow | undefined;
   private activatePreviousApp: (() => Promise<boolean>) | undefined;
+  private pointerWatch: ((enabled: boolean) => Promise<unknown>) | undefined;
+  private pointerWatched = false;
   constructor(
     readonly settings: SettingsStore,
     private chat: ChatService,
@@ -92,8 +94,11 @@ export class Panel {
         positions: { ...settings.value.positions, [this.displayId]: { x, y } },
       });
     });
+    this.window.on("show", () => { this.updatePointerWatch(true); });
+    this.window.on("hide", () => { this.updatePointerWatch(false); });
     this.window.on("closed", () => {
       clearTimeout(this.spaceFocusTimer);
+      this.updatePointerWatch(false);
     });
     nativeTheme.themeSource = settings.value.theme;
     const themeUpdated = () => {
@@ -133,6 +138,18 @@ export class Panel {
   get voiceModifier() { return this.settings.value.voiceModifier; }
   setActivatePreviousApp(activate: () => Promise<boolean>) {
     this.activatePreviousApp = activate;
+  }
+  setPointerWatch(watch: (enabled: boolean) => Promise<unknown>) {
+    this.pointerWatch = watch;
+    if (!this.window.isDestroyed() && this.window.isVisible()) this.updatePointerWatch(true);
+  }
+  private updatePointerWatch(enabled: boolean) {
+    if (Boolean(this.pointerWatched) === enabled) return;
+    this.pointerWatched = enabled;
+    void this.pointerWatch?.(enabled).catch(() => {});
+  }
+  private hideSuppressed() {
+    return this.suppressHide || isPreviewVisible();
   }
   private async openExternal(url: string) {
     if (/^https?:\/\//.test(url)) {
@@ -209,13 +226,14 @@ export class Panel {
       return;
     }
     const display = this.cursorDisplay();
-    const resume = this.clock.shouldResume(!!this.chat.snapshot().chatId);
+    const resume = this.clock.shouldResume();
     if (!resume) this.chat.newChat();
     const area = this.prepareDisplay(display);
     this.layout(this.settings.value.historyOpen || this.chat.snapshot().messages.length ? 680 : (resume ? this.compactHeight : 106), this.settings.value.historyOpen, area);
     this.updateCapture();
     if (this.regions[0]) updateGlass(this.window, this.regions[0], nativeTheme.shouldUseDarkColors, 0);
     this.window.show();
+    this.updatePointerWatch(true);
     this.updateCapture();
     this.window.focus();
     this.notify(resume, true);
@@ -232,26 +250,27 @@ export class Panel {
     if (this.shortcutDownAt === undefined) return;
     const tapped = Date.now() - this.shortcutDownAt < 200;
     this.shortcutDownAt = undefined;
-    if (!this.window.isDestroyed() && !this.suppressHide &&
+    if (!this.window.isDestroyed() && !this.hideSuppressed() &&
         ((!cancelled && tapped && this.shortcutShouldToggle) ||
          (!this.settings.value.pinned && !this.hasAttachments && this.outsideInteraction))) this.hide();
     this.shortcutShouldToggle = false;
   }
   pointerDown(point: Position) {
     if (this.window.isDestroyed() || !this.window.isVisible()) return;
+    if (isPreviewVisible()) return;
     this.outsideInteraction = !capturesScreenPoint(point, this.bounds, this.regions);
     if (this.outsideInteraction) {
       clearTimeout(this.spaceFocusTimer);
-      if (!this.settings.value.pinned && this.shortcutDownAt === undefined && !this.suppressHide) this.hide();
+      if (!this.settings.value.pinned && this.shortcutDownAt === undefined && !this.hideSuppressed()) this.hide();
     }
   }
   spaceChanged() {
     clearTimeout(this.spaceFocusTimer);
-    if (this.window.isDestroyed() || !this.window.isVisible() || this.hideTimer || this.outsideInteraction || this.suppressHide) return;
+    if (this.window.isDestroyed() || !this.window.isVisible() || this.hideTimer || this.outsideInteraction || this.hideSuppressed()) return;
     // Let macOS finish activating the destination Space before making the panel key.
     this.spaceFocusTimer = setTimeout(() => {
       this.spaceFocusTimer = undefined;
-      if (this.window.isDestroyed() || !this.window.isVisible() || this.hideTimer || this.outsideInteraction || this.suppressHide) return;
+      if (this.window.isDestroyed() || !this.window.isVisible() || this.hideTimer || this.outsideInteraction || this.hideSuppressed()) return;
       this.window.focus();
       this.window.webContents.focus();
     }, 100);
@@ -274,6 +293,7 @@ export class Panel {
       const focused = BrowserWindow.getFocusedWindow();
       const focusMovedToJ7 = !!focused && focused !== this.window && !focused.isDestroyed();
       this.window.hide();
+      this.updatePointerWatch(false);
       if (focusMovedToJ7) return;
       const otherVisibleWindow = BrowserWindow.getAllWindows().some(
         window => window !== this.window && !window.isDestroyed() && window.isVisible(),

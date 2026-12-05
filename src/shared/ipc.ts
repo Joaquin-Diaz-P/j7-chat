@@ -25,6 +25,7 @@ export interface ChatSnapshot {
   chatId: string | null;
   messages: Message[];
   active: boolean;
+  historyRevision?: number;
   queued?: boolean;
   model?: string;
   webSearch?: boolean;
@@ -41,7 +42,7 @@ export interface J7Api {
  settingsData(): Promise<SettingsData>;
  saveSettings(value: Partial<import("../main/settings.js").Settings>): Promise<void>;
  settingsModel(key:string,favorite:boolean):Promise<void>;
- settingsRefresh():Promise<void>;
+ settingsRefresh(force?:boolean):Promise<void>;
  settingsPermission(kind:PermissionKind):Promise<void>;
  settingsOpenUrl(id:string):Promise<void>;
  connectionsData():Promise<import('./connections.js').Connection[]>;

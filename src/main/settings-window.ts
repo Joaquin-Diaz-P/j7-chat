@@ -14,6 +14,28 @@ import type { SettingsSection, PermissionKind } from '../shared/ipc.js';
 import { programDownloadUrl } from './settings-programs.js';
 import { NativeHelper } from './native/helper.js';
 import { fromMainFrame } from './ipc-trust.js';
+export const SETTINGS_FOCUS_REFRESH_MS = 30_000;
+export function createSettingsRefresher(
+  refresh: () => Promise<void>,
+  now: () => number = Date.now,
+  cooldownMs = SETTINGS_FOCUS_REFRESH_MS,
+) {
+  let inFlight: Promise<void> | undefined;
+  let lastRefreshAt: number | undefined;
+  return (force = true): Promise<void> => {
+    if (inFlight) return force ? inFlight : Promise.resolve();
+    if (!force && lastRefreshAt !== undefined && now() - lastRefreshAt < cooldownMs) return Promise.resolve();
+    const task = (async () => {
+      try { await refresh(); }
+      finally {
+        lastRefreshAt = now();
+        inFlight = undefined;
+      }
+    })();
+    inFlight = task;
+    return task;
+  };
+}
 let window: BrowserWindow | undefined;
 let opener: (section?:SettingsSection)=>void = () => {};
 export function openSettings(section?:SettingsSection) { opener(section); }
@@ -67,7 +89,8 @@ export function setupSettings(settings: SettingsStore, panel: Panel, chat: ChatS
   if(app.isPackaged)app.setLoginItemSettings({openAtLogin:settings.value.openAtLogin}); await capture.rebind();updateTray();chat.notify();return settings.value;
  });
  ipcMain.handle('settings:model',(e,key:string,favorite:boolean)=>{if(trusted(e))favorite && chat.catalog.favorite(key);});
- ipcMain.handle('settings:refresh',async e=>{if(trusted(e))await chat.catalog.refresh(true);});
+ const refreshCatalog = createSettingsRefresher(() => chat.catalog.refresh(true));
+ ipcMain.handle('settings:refresh',async(e,force:unknown=true)=>{if(trusted(e))await refreshCatalog(force!==false);});
  const privacyPages:Record<PermissionKind,string>={screen:'ScreenCapture',input:'ListenEvent',microphone:'Microphone',accessibility:'Accessibility'};
  ipcMain.handle('settings:permission',async(e,kind:unknown)=>{if(trusted(e)&&typeof kind==='string'&&Object.hasOwn(privacyPages,kind))await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_'+privacyPages[kind as PermissionKind]);});
  ipcMain.handle('settings:open-url',async(e,id:unknown)=>{if(!trusted(e))return;const url=programDownloadUrl(id);if(url)await shell.openExternal(url);});

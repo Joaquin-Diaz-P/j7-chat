@@ -81,7 +81,11 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../../src/main/native/glass.js', () => ({ updateGlass: vi.fn() }));
+const glassMocks = vi.hoisted(() => ({
+  updateGlass: vi.fn(),
+  isPreviewVisible: vi.fn(() => false),
+}));
+vi.mock('../../src/main/native/glass.js', () => glassMocks);
 
 import { Panel } from '../../src/main/window.js';
 import { defaultAnchor, cardLayout } from '../../src/main/window-geometry.js';
@@ -125,6 +129,7 @@ function createPanel(options: {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  glassMocks.isPreviewVisible.mockReturnValue(false);
   vi.useFakeTimers();
   state.cursor = { x: 500, y: 400 };
   state.focusedWindow = null;
@@ -309,5 +314,81 @@ describe('Panel focus notifications (Q5)', () => {
     win._setFocused(false);
     win._emit('blur');
     expect(win.webContents.send).not.toHaveBeenCalledWith('window:state', expect.anything());
+  });
+});
+
+describe('Panel draft/attachment resume without chat (Q6)', () => {
+  it('resumes draft and attachments within 5 minutes even when chatId is null, and clears after 5 minutes', () => {
+    const { panel, win, chat } = createPanel();
+    panel.show();
+    chat.newChat.mockClear();
+    win.webContents.send.mockClear();
+
+    // Hide the panel on an empty chat (chatId === null).
+    panel.hide();
+    vi.advanceTimersByTime(150);
+    expect(win.isVisible()).toBe(false);
+
+    // Reopen within 5 minutes -> resume must be true and newChat must NOT be called.
+    vi.advanceTimersByTime(60_000);
+    panel.show();
+    expect(chat.newChat).not.toHaveBeenCalled();
+    expect(win.webContents.send).toHaveBeenLastCalledWith(
+      'window:state',
+      expect.objectContaining({ resume: true, appeared: true }),
+    );
+
+    // Hide again and wait 5 minutes -> resume must be false and newChat must be called.
+    panel.hide();
+    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(300_000);
+    win.webContents.send.mockClear();
+    panel.show();
+    expect(chat.newChat).toHaveBeenCalledOnce();
+    expect(win.webContents.send).toHaveBeenLastCalledWith(
+      'window:state',
+      expect.objectContaining({ resume: false, appeared: true }),
+    );
+  });
+});
+
+describe('Panel QuickLook hide suppression (Q11)', () => {
+  it('does not hide on outside pointerDown while QuickLook preview is open, and hides once closed', () => {
+    const { panel, win } = createPanel();
+    panel.show();
+    expect(win.isVisible()).toBe(true);
+
+    glassMocks.isPreviewVisible.mockReturnValue(true);
+    panel.pointerDown({ x: 1, y: 1 });
+    vi.advanceTimersByTime(200);
+    expect(win.isVisible()).toBe(true);
+
+    glassMocks.isPreviewVisible.mockReturnValue(false);
+    panel.pointerDown({ x: 1, y: 1 });
+    vi.advanceTimersByTime(200);
+    expect(win.isVisible()).toBe(false);
+  });
+});
+
+describe('Panel pointerDown helper watch toggle (Q14)', () => {
+  it('enables pointerDown watch when shown and disables it when hidden', () => {
+    const { panel } = createPanel();
+    const watch = vi.fn(async () => ({ ok: true }));
+    panel.setPointerWatch(watch);
+    expect(watch).not.toHaveBeenCalled();
+
+    panel.show();
+    expect(watch).toHaveBeenCalledExactlyOnceWith(true);
+
+    // Showing again while already visible does not spam the helper.
+    panel.show();
+    expect(watch).toHaveBeenCalledTimes(1);
+
+    // Hiding disables pointerDown after the fade-out hides the window.
+    panel.hide();
+    expect(watch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(150);
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch).toHaveBeenLastCalledWith(false);
   });
 });

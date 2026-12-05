@@ -75,7 +75,7 @@ export class CaptureFlows {
       this.recording = true;
       let result = await (this.beginning = this.hex.begin().finally(()=>{this.beginning=undefined;}));
       if (result.code === 3 && token === this.generation) { this.phase('opening'); await this.hex.start(); if (token === this.generation) result = await (this.beginning = this.hex.begin().finally(()=>{this.beginning=undefined;})); }
-      if (token !== this.generation) { if (result.code !== 5) await this.hex.stop(); this.recording = false; return; }
+      if (token !== this.generation) { if (result.code !== 5 && (!this.recording || this.stopping)) await this.stop(); return; }
       if (result.code === 5) {
         ++this.generation;
         this.capturing = undefined; this.cancelCapture?.(); this.cancelCapture = undefined;
@@ -87,7 +87,7 @@ export class CaptureFlows {
     } catch {
       const failedToken = token === this.generation ? ++this.generation : -1;
       if (failedToken !== -1) { this.capturing = undefined; this.cancelCapture?.(); this.cancelCapture = undefined; }
-      if (this.recording) { await this.stop(); this.recording = false; }
+      if (failedToken === this.generation && this.recording) { await this.stop(); if (failedToken === this.generation) this.recording = false; }
       if (failedToken === this.generation) { this.locked = false; this.phase('failed'); this.ports.protect(false); }
     }
   }
@@ -100,7 +100,7 @@ export class CaptureFlows {
     const start = this.now();
     this.timer = setInterval(() => { this.state = {...this.state,seconds:Math.floor((this.now()-start)/1000)}; this.ports.emit({state:this.state}); }, 1000);
     const capture = this.capturing;
-    const result = await this.stop(); this.recording = false; clearInterval(this.timer);
+    const result = await this.stop(); if (token === this.generation) this.recording = false; clearInterval(this.timer);
     if (token !== this.generation) return;
     if (capture) {
       await capture;
@@ -124,14 +124,14 @@ export class CaptureFlows {
   }
   acknowledge(phase: 'idle'|'queued'|'failed') { this.phase(phase); this.ports.protect(phase === 'queued'); }
   async cancel(chord = false) {
-    ++this.generation; this.locked = false; clearInterval(this.timer);
+    const token = ++this.generation; this.locked = false; clearInterval(this.timer);
     this.capturing = undefined; this.cancelCapture?.(); this.cancelCapture = undefined;
     this.phase('cancelled'); this.ports.protect(false);
     if (chord) {
       if (this.attachment) this.ports.emit({state:this.state,removeId:this.attachment.id!});
       if (!this.wasVisible) this.ports.hide();
     }
-    if (this.recording) { await this.stop(); this.recording = false; }
+    if (this.recording) { await this.stop(); if (token === this.generation) this.recording = false; }
   }
   async dispose() {
     this.disposed = true;

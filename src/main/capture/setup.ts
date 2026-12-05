@@ -42,6 +42,7 @@ export function setupCapture(panel: Panel, attachments: AttachmentStore, setting
     }
   },hex);
   // The tap only delivers events with input permission; begin synchronously so an early holdEnd is not lost.
+  panel.setPointerWatch?.(enabled => helper.watchPointerDown(enabled));
   helper.on('pointerDown',event=>{
     if (Number.isFinite(event.x) && Number.isFinite(event.y)) panel.pointerDown({x:event.x,y:event.y});
   });

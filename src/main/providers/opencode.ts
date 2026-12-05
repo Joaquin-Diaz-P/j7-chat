@@ -212,13 +212,14 @@ export class OpenCodeProvider extends BaseProvider {
       this.authorization = `Basic ${Buffer.from(`opencode:${config.password}`).toString("base64")}`;
       this.assertOpen();
       await this.api("/api/info");
-      this.streamController = new AbortController();
+      const controller = new AbortController();
+      this.streamController = controller;
       const response = await fetch(`${this.url}/api/event`, {
         headers: {
           Authorization: this.authorization,
           Accept: "text/event-stream",
         },
-        signal: this.streamController.signal,
+        signal: controller.signal,
       });
       if (!response.ok || !response.body)
         throw new Error("No se pudo abrir SSE de OpenCode.");
@@ -246,12 +247,19 @@ export class OpenCodeProvider extends BaseProvider {
                 this.events?.end();
             }
           }
-          if (!this.streamController?.signal.aborted)
+          if (!controller.signal.aborted)
             throw new Error(s.streamClosed);
         } catch (error) {
-          if (!this.streamController?.signal.aborted) {
+          if (!controller.signal.aborted) {
             this.events?.push(classifyError(error));
             this.events?.end();
+          }
+        } finally {
+          if (this.streamController === controller) {
+            this.url = "";
+            this.authorization = "";
+            this.streamController = undefined;
+            this.pump = undefined;
           }
         }
       })();

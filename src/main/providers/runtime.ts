@@ -116,7 +116,7 @@ export function classifyError(
       message:
         s.sessionRequired,
     };
-  if (/no longer supported|Antigravity/i.test(message))
+  if (/this client is no longer supported|no longer supported.*(?:gemini|antigravity)/i.test(message))
     return {
       type: "error",
       kind: "unsupported",

@@ -464,3 +464,55 @@ describe('Q3 and Q4: parallel capture + Hex and displayId forwarding', () => {
     expect(saved).toBeNull();
   });
 });
+
+describe('Q9: cancel deduplicates stop and preserves recording of a new dictation', () => {
+  const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  it('deduplicates hex.stop() when cancelled begin resolves while cancel stop is still in flight', async () => {
+    let resolveBegin!: (v: { code: number; text: string }) => void;
+    let resolveStop!: (v: { code: number; text: string }) => void;
+    const f = fixture(vi.fn(() => new Promise(r => { resolveStop = r; })));
+    f.hex.begin.mockImplementation(() => new Promise(r => { resolveBegin = r; }));
+
+    const begin = f.flow.begin(true, false);
+    await flush();
+    const cancel = f.flow.cancel();
+    expect(f.hex.stop).toHaveBeenCalledOnce();
+
+    // Cancelled begin resolves BEFORE cancel's stop completes: must reuse in-flight stop.
+    resolveBegin({ code: 0, text: '' });
+    await flush();
+    expect(f.hex.stop).toHaveBeenCalledOnce();
+
+    resolveStop({ code: 0, text: '' });
+    await Promise.all([begin, cancel]);
+    expect(f.hex.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, 5])('does not clobber recording or stop a newer dictation when stale begin resolves with code %i', async (staleCode) => {
+    let resolveFirstBegin!: (v: { code: number; text: string }) => void;
+    const f = fixture();
+    f.hex.begin
+      .mockImplementationOnce(() => new Promise(r => { resolveFirstBegin = r; }))
+      .mockResolvedValueOnce({ code: 0, text: '' });
+
+    // Start first dictation and cancel it completely so a second dictation can begin.
+    const firstBegin = f.flow.begin(true, false);
+    await flush();
+    await f.flow.cancel();
+    expect(f.hex.stop).toHaveBeenCalledTimes(1);
+
+    // Start second dictation cleanly.
+    await f.flow.begin(true, false);
+    expect(f.flow.state.phase).toBe('listening');
+
+    // Stale first begin finally settles: must NOT stop Hex again and must NOT clear recording.
+    resolveFirstBegin({ code: staleCode, text: '' });
+    await firstBegin;
+    expect(f.hex.stop).toHaveBeenCalledTimes(1);
+
+    // Cancelling the second dictation must still know it is recording and call hex.stop().
+    await f.flow.cancel();
+    expect(f.hex.stop).toHaveBeenCalledTimes(2);
+  });
+});

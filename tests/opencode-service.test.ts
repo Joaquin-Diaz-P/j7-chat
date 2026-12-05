@@ -58,3 +58,70 @@ it('reports an unavailable service without stopping or restarting it', async () 
  } finally {await provider.dispose();await rm(dir,{recursive:true,force:true});}
  expect(commands.every(args=>args[0]==='service' && ['status','start'].includes(args[1]!))).toBe(true);
 });
+
+it('reconnects SSE on the next turn after the stream closes between turns or errors mid-turn (Q8)', async () => {
+ const dir = await mkdtemp(join(tmpdir(), 'j7-service-reconnect-'));
+ await mkdir(join(dir, '.config/opencode'), { recursive: true });
+ await writeFile(join(dir, '.config/opencode/service.json'), JSON.stringify({ password: 'test-only' }));
+ const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+ let eventStreams = 0;
+ let failOnPrompt = false;
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+  const path = new URL(url).pathname;
+  if (path === '/api/event') {
+   eventStreams++;
+   return new Response(new ReadableStream<Uint8Array>({
+    start(c) {
+     controllers.push(c);
+     init.signal?.addEventListener('abort', () => { try { c.close(); } catch {} });
+    },
+   }));
+  }
+  if (path.endsWith('/prompt')) {
+   const current = controllers.at(-1)!;
+   queueMicrotask(() => {
+    if (failOnPrompt) {
+     failOnPrompt = false;
+     current.error(new Error('network drop'));
+    } else {
+     current.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ type: 'session.text.delta', data: { sessionID: 'test-session', delta: 'ok' } }) + '\n\n'));
+     current.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ type: 'session.execution.succeeded', data: { sessionID: 'test-session' } }) + '\n\n'));
+    }
+   });
+  }
+  return Response.json(path === '/api/model'
+   ? { data: [{ providerID: 'opencode', type: 'chat', id: 'free', name: 'Free', capabilities: { input: ['text'] }, variants: [], cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }] }
+   : { data: { id: 'test-session' } });
+ }));
+ const provider = new OpenCodeProvider({ binaryPath: '/bin/echo', dataDir: join(dir, 'data'), environment: { HOME: dir } });
+ const run = async () => {
+  const events = [];
+  for await (const event of provider.runTurn({ model: 'free', effort: 'normal', webSearch: false, instructions: 'J7', text: 'hi', attachments: [], signal: new AbortController().signal })) events.push(event);
+  return events;
+ };
+ try {
+  // Turn 1 succeeds on SSE stream #1.
+  expect((await run()).at(-1)?.type).toBe('done');
+  expect(eventStreams).toBe(1);
+
+  // Server closes SSE stream #1 while idle -> pump ends on its own and clears connection state.
+  controllers[0]!.close();
+  await new Promise(resolve => setTimeout(resolve, 10));
+
+  // Turn 2 must reconnect (SSE stream #2) instead of hanging on the dead stream.
+  expect((await run()).at(-1)?.type).toBe('done');
+  expect(eventStreams).toBe(2);
+
+  // Turn 3 drops mid-turn with a stream error -> emits error and clears connection state.
+  failOnPrompt = true;
+  const errored = await run();
+  expect(errored.at(-1)?.type).toBe('error');
+
+  // Turn 4 reconnects (SSE stream #3) and succeeds.
+  expect((await run()).at(-1)?.type).toBe('done');
+  expect(eventStreams).toBe(3);
+ } finally {
+  await provider.dispose();
+  await rm(dir, { recursive: true, force: true });
+ }
+});

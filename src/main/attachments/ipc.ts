@@ -54,7 +54,7 @@ export function registerAttachments(panel: Panel, store: AttachmentStore) {
     busy = true;
     let temporary: string | undefined;
     try {
-      if (action === 'preview' && typeof value === 'string') { try { const path=await store.resolve(value); await access(path); panel.window.previewFile(path); } catch { await dialog.showMessageBox(panel.window,{type:'error',message:s.attachmentMissing}); } return []; }
+      if (action === 'preview' && typeof value === 'string') { panel.suppressHide = true; try { const path=await store.resolve(value); await access(path); panel.window.previewFile(path); } catch { await dialog.showMessageBox(panel.window,{type:'error',message:s.attachmentMissing}); } return []; }
       let paths: string[] = [];
       if (action === 'files' && Array.isArray(value)) {
         if (count + value.length > 10) throw new Error('Hasta 10 adjuntos por mensaje');

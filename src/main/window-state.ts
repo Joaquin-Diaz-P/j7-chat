@@ -21,9 +21,9 @@ export class VisibilityClock {
   hide() {
     this.hiddenAt = this.now();
   }
-  shouldResume(hasChat: boolean) {
+  shouldResume(hasContent = true) {
     return (
-      hasChat &&
+      hasContent &&
       this.hiddenAt !== undefined &&
       this.now() - this.hiddenAt < 300_000
     );

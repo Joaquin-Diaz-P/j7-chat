@@ -32,7 +32,7 @@ vi.mock('../../src/main/native/helper.js', () => ({ NativeHelper: vi.fn(class {
   activatePreviousApp = mocks.activate;
 }) }));
 import { NativeHelper } from '../../src/main/native/helper.js';
-import { openSettings, setupSettings } from '../../src/main/settings-window.js';
+import { createSettingsRefresher, openSettings, setupSettings, SETTINGS_FOCUS_REFRESH_MS } from '../../src/main/settings-window.js';
 
 it('shares the existing Settings helper between permissions and previous application activation', async () => {
   const access = setupSettings(
@@ -59,4 +59,54 @@ it('shares the existing Settings helper between permissions and previous applica
   expect(mocks.appFocus).toHaveBeenCalledTimes(2);
   expect(mocks.windows[0]!.show).toHaveBeenCalledTimes(2);
   expect(mocks.windows[0]!.focus).toHaveBeenCalledTimes(2);
+});
+
+it('throttles focus refreshes to at most once every 30 s, never in parallel, while explicit refresh still forces (Q12)', async () => {
+  let time = 1_000;
+  let release!: () => void;
+  let calls = 0;
+  const refresh = createSettingsRefresher(() => {
+    calls++;
+    return new Promise<void>(resolve => { release = resolve; });
+  }, () => time);
+
+  // First focus refresh runs immediately.
+  const first = refresh(false);
+  expect(calls).toBe(1);
+
+  // Overlapping focus refresh while first is in flight is skipped (never parallel).
+  await refresh(false);
+  expect(calls).toBe(1);
+
+  // Even an explicit refresh while first is in flight shares the in-flight run.
+  const forcedWhileBusy = refresh(true);
+  expect(calls).toBe(1);
+
+  time = 2_000;
+  release();
+  await Promise.all([first, forcedWhileBusy]);
+
+  // Focus refresh within 30 s is skipped.
+  time = 2_000 + SETTINGS_FOCUS_REFRESH_MS - 1;
+  await refresh(false);
+  expect(calls).toBe(1);
+
+  // Explicit refresh still forces immediately even inside the 30 s window.
+  const explicit = refresh(true);
+  expect(calls).toBe(2);
+  time = 10_000;
+  release();
+  await explicit;
+
+  // Focus refresh stays throttled for 30 s after the explicit refresh completed.
+  time = 10_000 + SETTINGS_FOCUS_REFRESH_MS - 1;
+  await refresh(false);
+  expect(calls).toBe(2);
+
+  // Once 30 s elapse, focus refresh runs again.
+  time = 10_000 + SETTINGS_FOCUS_REFRESH_MS;
+  const afterCooldown = refresh(false);
+  expect(calls).toBe(3);
+  release();
+  await afterCooldown;
 });

@@ -114,7 +114,17 @@ func parseDisplayId(_ value: Any?) -> CGDirectDisplayID? {
     let raw = number.int64Value
     return raw > 0 && raw <= Int64(UInt32.max) ? CGDirectDisplayID(raw) : nil
 }
-if CommandLine.arguments.contains("--self-test") {
+final class PointerWatch {
+    var enabled = false
+    let onPointerDown: (CGPoint) -> Void
+    init(onPointerDown: @escaping (CGPoint) -> Void = { emit(["event":"pointerDown", "x":$0.x, "y":$0.y]) }) {
+        self.onPointerDown = onPointerDown
+    }
+    func handle(_ point: CGPoint) {
+        if enabled { onPointerDown(point) }
+    }
+}
+func runSelfTest() {
     let test = Hold()
     func flags(_ code: Int64, _ mask: UInt64) -> CGEvent {
         let event = CGEvent(keyboardEventSource:nil, virtualKey:CGKeyCode(code), keyDown:true)!
@@ -181,10 +191,21 @@ if CommandLine.arguments.contains("--self-test") {
     precondition(parseDisplayId(NSNumber(value: UInt32.max)) == UInt32.max)
     precondition(parseDisplayId(NSNumber(value: 0)) == nil)
     precondition(parseDisplayId(NSNumber(value: true)) == nil)
+    // Pointer down reporting stays off while the bar is hidden.
+    var pointerCount = 0
+    var lastPoint = CGPoint.zero
+    let pointerTest = PointerWatch { point in pointerCount += 1; lastPoint = point }
+    pointerTest.handle(CGPoint(x: 10, y: 20)); precondition(pointerCount == 0)
+    pointerTest.enabled = true
+    pointerTest.handle(CGPoint(x: 15, y: 25)); precondition(pointerCount == 1 && lastPoint == CGPoint(x: 15, y: 25))
+    pointerTest.enabled = false
+    pointerTest.handle(CGPoint(x: 30, y: 40)); precondition(pointerCount == 1)
     print("hold self-test passed"); exit(0)
 }
+if CommandLine.arguments.contains("--self-test") { runSelfTest() }
 let hold = Hold()
 let shortcutRelease = ShortcutRelease()
+let pointerWatch = PointerWatch()
 var tap: CFMachPort?
 var spaceObserver: NSObjectProtocol?
 let parentPID = getppid()
@@ -207,7 +228,7 @@ func installTap() -> Bool {
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 if let tap = tap { CGEvent.tapEnable(tap: tap, enable: true) }
             } else if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
-                emit(["event":"pointerDown", "x":event.location.x, "y":event.location.y])
+                pointerWatch.handle(event.location)
             } else { hold.event(type, event) }
             return Unmanaged.passUnretained(event)
         }, userInfo: nil)
@@ -259,6 +280,9 @@ func command(_ message: [String: Any]) async {
         case "watchShortcutRelease":
             shortcutRelease.start(message["modifiers"] as? [String] ?? [])
             emit(["id":id,"ok":true])
+        case "watchPointerDown":
+            pointerWatch.enabled = (message["enabled"] as? Bool) == true
+            emit(["id":id,"ok":true,"enabled":pointerWatch.enabled])
         case "watchModifier":
             if spaceObserver == nil {
                 spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(

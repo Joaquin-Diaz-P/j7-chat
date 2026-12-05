@@ -35,7 +35,21 @@ static napi_value update(napi_env env, napi_callback_info info) {
   [CATransaction commit];
   napi_value result; napi_get_undefined(env,&result); return result;
 }
+static napi_value previewVisible(napi_env env, napi_callback_info info) {
+  (void)info;
+  bool visible = false;
+  Class ql = NSClassFromString(@"QLPreviewPanel");
+  if (ql) {
+    for (NSWindow *win in [NSApp windows]) {
+      if ([win isKindOfClass:ql] && [win isVisible]) { visible = true; break; }
+    }
+  }
+  napi_value result; napi_get_boolean(env, visible, &result); return result;
+}
 NAPI_MODULE_INIT() {
   napi_value fn; napi_create_function(env,"update",NAPI_AUTO_LENGTH,update,nullptr,&fn);
-  napi_set_named_property(env,exports,"update",fn); return exports;
+  napi_set_named_property(env,exports,"update",fn);
+  napi_value preview; napi_create_function(env,"previewVisible",NAPI_AUTO_LENGTH,previewVisible,nullptr,&preview);
+  napi_set_named_property(env,exports,"previewVisible",preview);
+  return exports;
 }

@@ -48,6 +48,7 @@ import type { NativeHelper } from '../../src/main/native/helper.js';
 class FakeHelper extends EventEmitter {
   start = vi.fn();
   watch = vi.fn(async () => ({ ok: true }));
+  watchPointerDown = vi.fn(async (_enabled: boolean) => ({ ok: true }));
   dispose = vi.fn();
   request = vi.fn(async (command: string, _args?: Record<string, unknown>) => {
     if (command === 'permissions') return { ok: true, screen: true, input: true };
@@ -63,6 +64,7 @@ function makeFixture() {
     show: vi.fn(),
     hide: vi.fn(),
     pointerDown: vi.fn(),
+    setPointerWatch: vi.fn(),
     spaceChanged: vi.fn(),
     beginShortcut: vi.fn(() => true),
     endShortcut: vi.fn(),
@@ -173,6 +175,18 @@ describe('setupCapture Q3', () => {
     const last = f.sent.at(-1) as { state: { phase: string; permission?: string } };
     expect(last.state.phase).toBe('listening');
     expect(last.state.permission).toBe('screen');
+    await f.handle.dispose();
+  });
+
+  it('wires panel visibility pointer watch to helper.watchPointerDown (Q14)', async () => {
+    const f = makeFixture();
+    const setWatch = vi.mocked(f.panel.setPointerWatch);
+    expect(setWatch).toHaveBeenCalledOnce();
+    const callback = setWatch.mock.calls[0]![0];
+    await callback(true);
+    await callback(false);
+    expect(f.helper.watchPointerDown).toHaveBeenNthCalledWith(1, true);
+    expect(f.helper.watchPointerDown).toHaveBeenNthCalledWith(2, false);
     await f.handle.dispose();
   });
 });

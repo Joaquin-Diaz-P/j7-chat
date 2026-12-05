@@ -24,8 +24,8 @@ export function registerIpc(panel: Panel, chat: ChatService, attachments: Attach
     if(!trusted(event) || typeof id!=='string')return;
     if(action==='open' && typeof value==='boolean') {panel.setHistory(value);return;}
     const store=chat.store; if(!(store instanceof SqliteChatStore))return;
-    if(action==='rename' && typeof value==='string' && value.trim())store.rename(id,value.trim());
-    if(action==='pin' && typeof value==='boolean')store.pin(id,value);
+    if(action==='rename' && typeof value==='string' && value.trim()){store.rename(id,value.trim());chat.touchHistory();}
+    if(action==='pin' && typeof value==='boolean'){store.pin(id,value);chat.touchHistory();}
     if(action==='delete') {
       await chat.removeChat(id,()=>store.deleteChat(id));
     }

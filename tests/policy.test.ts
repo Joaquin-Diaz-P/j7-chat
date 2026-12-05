@@ -144,6 +144,23 @@ describe("Spanish errors", () => {
       classifyError(new Error("private-token-value")).message,
     ).not.toContain("private-token-value");
   });
+  it("does not classify general Antigravity errors as the retired Gemini CLI notice (Q7)", () => {
+    for (const message of [
+      "Antigravity backend error: internal failure",
+      "Error de Antigravity al consultar el modelo",
+    ]) {
+      const result = classifyError(new Error(message));
+      expect(result.kind).toBe("other");
+      expect(result.message).not.toContain("Gemini CLI ya no admite");
+    }
+    const deprecated = classifyError(
+      new Error(
+        "This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google",
+      ),
+    );
+    expect(deprecated.kind).toBe("unsupported");
+    expect(deprecated.message).toContain("Gemini CLI ya no admite");
+  });
 });
 it("marks opaque resume failures for full-context fallback without retrying auth/quota", async () => {
   const { resumeError } = await import("../src/main/providers/runtime.js");
