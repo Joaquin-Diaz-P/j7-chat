@@ -209,3 +209,25 @@ Implementada por GPT‑6.1 Sol (high) y revisada por Claude Opus 5.5. Medidas en
 | R4 | ✅ | Dependencias del main empaquetadas, Markdown y Mermaid diferidos. `app.asar` 24,8 → 22,0 MiB, DMG 128 → 115,8 MiB |
 | R5 | ✅ | Tokens agrupados por cuadro sin pérdidas ni desorden; Markdown memoizado |
 | R6 | ✅ | `npm run dist` y firma correctos |
+
+## Etapa 9 · Pantalla completa, captura, semáforo y bugs (4–5 de diciembre de 2026)
+
+Implementada por Gemini 4 Neon (Antigravity, nivel alto), etapa por etapa. Revisión final de Claude Opus 5.5 (esfuerzo medio); sus tres hallazgos los corrigió la sesión principal. Encargo en [etapa-9.md](encargos/etapa-9.md). `npm test` 391/391 y typecheck en verde. Las e2e pasan salvo la del semáforo, que falla también en el commit anterior cuando la sesión del Mac está bloqueada (la ventana no puede tomar el foco).
+
+| Código | Estado | Notas |
+|---|---|---|
+| Q1 | ✅ | App accesoria: `lsappinfo` da `UIElement`, sin Dock ni `⌘ Tab`. Panel no activador con `CanJoinAllSpaces` y `FullScreenAuxiliary` |
+| Q1 | 🔍 | Prueba del usuario (sección 11 de `prueba-final.md`): con tres apps en pantalla completa, `⌥ Espacio` abre la barra en cada una y escribir funciona sin clic; al esconderla no cambia de Space |
+| Q2 | ✅ | Con la barra visible, el atajo la trae a la pantalla del mouse con el mismo chat |
+| Q3 | ✅ | La pantalla se elige al apretar el atajo; el ayudante captura por id sin `NSScreen`. Probado en los dos monitores; J7 visible no sale en la imagen |
+| Q4 | ✅ | Captura y Hex en paralelo; `begin` ~55 ms y sin parpadeo del HUD. Si la captura falla, el dictado queda en la caja sin enviar; si Hex está ocupado, la captura queda adjunta |
+| Q5 | ✅ | Semáforo: rojo esconde, amarillo pliega sin perder el chat ni el 📌, verde llena (`⌃⌘F`). Capturas `stage9c-*` |
+| Q6 | ✅ | Borrador y adjuntos sobreviven 5 min aunque no haya chat |
+| Q7 | ✅ | Errores con «Antigravity» ya no se confunden con el retiro de Gemini CLI |
+| Q8 | ✅ | OpenCode reconecta si su stream se corta |
+| Q9 | ✅ | Cancelar no detiene Hex dos veces ni pisa una grabación nueva |
+| Q10 | ✅ | Pegado de texto nativo (cursor y `⌘ Z`); archivos e imágenes se siguen adjuntando |
+| Q11 | ✅ | Con QuickLook abierto, un clic en la vista previa ya no esconde la barra (comprobado con clic real) |
+| Q12 | ✅ | Ajustes refresca programas como máximo cada 30 s al recuperar el foco |
+| Q13 | ✅ | `stage8c.mjs`: cuadro máximo 166,7 → 17,2 ms, aparición 148 → 81 ms, CPU del navegador 0,79 → 0,48 |
+| Q14 | ✅ | El ayudante solo emite `pointerDown` con la barra visible |

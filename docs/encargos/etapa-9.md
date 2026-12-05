@@ -10,7 +10,7 @@ Haz **solo la etapa que te pidan**.
 
 Reglas comunes:
 - No rompas lo ya comprobado: estado compacto, arrastre libre entre pantallas, tamaño libre y llenar (⌃⌘F), vidrio, ocultar al hacer clic fuera, historial, voz, artifacts.
-- Los atajos no se tocan: `⌥ Espacio` abre, `⌥ ⇧ J` captura y pregunta, `⌥` derecho mantenido o doble toque dicta. Nada de `⌥ J` en ningún lado.
+- Los atajos no se tocan: `⌥ Espacio` abre, `⌥ ⇧ Espacio` captura y pregunta, `⌥` derecho mantenido o doble toque dicta. Nada de `⌥ J` en ningún lado.
 - J7 no deja archivos sueltos en el Mac: lo temporal se borra y lo que persiste vive en su carpeta de datos.
 - Textos visibles en español y en `src/renderer/strings.ts`, no escritos dentro de los componentes.
 - `npm run typecheck`, `npm test` y las e2e que toques deben pasar. Si cambias `native/j7-helper/main.swift` o `native/glass/glass.mm`, compílalos con `npm run build:helper`. Agrega tests para la lógica nueva.
@@ -64,7 +64,7 @@ Problemas confirmados en `src/main/capture/setup.ts:33-42` y `native/j7-helper/m
 
 Cambios:
 - En `capture` de `setup.ts`: quita `panel.hide()` y la espera de 180 ms. Si la barra estaba visible, sigue visible; la imagen no la incluye.
-- El proceso principal decide la pantalla **en el instante del evento** (`holdStart`, `doubleTap`, `⌥ ⇧ J`, opción Capturar del menú de adjuntos) con `screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id`. En macOS ese id es el `CGDirectDisplayID`. Pásalo al ayudante como `displayId`.
+- El proceso principal decide la pantalla **en el instante del evento** (`holdStart`, `doubleTap`, `⌥ ⇧ Espacio`, opción Capturar del menú de adjuntos) con `screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id`. En macOS ese id es el `CGDirectDisplayID`. Pásalo al ayudante como `displayId`.
 - Ayudante: captura el display con ese id (`content.displays.first { $0.displayID == id }`). Si no lo encuentra, usa el display bajo `CGEvent(source: nil)?.location` con `CGGetDisplaysWithPoint` y, como último recurso, `CGMainDisplayID()`. Ancho y alto en píxeles reales del display (`CGDisplayCopyDisplayMode(id)?.pixelWidth/pixelHeight`), con la misma calidad que hoy. No uses `NSScreen`. Quita el código que queda sin uso.
 - Sigue excluyendo J7 por pid como hoy.
 
@@ -76,7 +76,7 @@ Cambios:
 
 **Se comprueba:**
 - Tests en `tests/capture.test.ts`: captura y Hex en paralelo, en ambos órdenes de llegada, con cancelación en medio, códigos 3 y 5.
-- `npm run build:helper` compila. Prueba real: con dos pantallas (si hay), `⌥ ⇧ J` con el mouse en cada una adjunta la pantalla correcta. Con J7 visible y 📌, la captura no muestra J7.
+- `npm run build:helper` compila. Prueba real: con dos pantallas (si hay), `⌥ ⇧ Espacio` con el mouse en cada una adjunta la pantalla correcta. Con J7 visible y 📌, la captura no muestra J7.
 
 ---
 
@@ -108,7 +108,7 @@ Cambios:
 
 **Q6 · No se pierde el borrador ni los adjuntos al reabrir**
 - `show()` calcula `resume = clock.shouldResume(!!chatId)` (`window.ts:181`). Si aún no enviaste nada, `chatId` es `null`, `resume` sale falso y el renderer borra el borrador y los adjuntos (`src.tsx:145`).
-- Consecuencia: dos `⌥ ⇧ J` seguidos en un chat nuevo pierden la primera captura. Eso contradice `docs/especificacion.md:64`.
+- Consecuencia: dos `⌥ ⇧ Espacio` seguidos en un chat nuevo pierden la primera captura. Eso contradice `docs/especificacion.md:64`.
 - Nuevo: dentro de los 5 minutos, el borrador y los adjuntos se conservan aunque no haya chat. Pasados los 5 minutos, se limpian como hoy.
 - Test: dos capturas seguidas en un chat nuevo dejan las dos adjuntas; un borrador sobrevive a esconder y mostrar.
 

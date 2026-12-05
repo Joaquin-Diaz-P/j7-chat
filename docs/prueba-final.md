@@ -38,7 +38,7 @@ Antes de empezar, cierra cualquier J7 que esté abierta (menú del ícono → Sa
 2. Ve a Safari, aprieta `⌥ K`. Tiene que abrirse la barra.
 3. Cierra la barra y aprieta `⌥ Espacio`. Tiene que **no** pasar nada (en Safari quizás escribe un carácter raro, eso está bien).
 4. Haz clic en el ícono de J7 de la barra de menús. Tiene que mostrar `⌥ K` junto a "Abrir J7 Chat".
-5. Intenta poner `⌥ ⇧ J` en **Abrir barra** (es el mismo de Captura y pregunta). Tiene que intercambiar las dos combinaciones: Abrir barra usa `⌥ ⇧ J` y Captura y pregunta usa la combinación anterior de Abrir barra. Comprueba ambos atajos; después restaura los predeterminados.
+5. Intenta poner `⌥ ⇧ Espacio` en **Abrir barra** (es el mismo de Captura y pregunta). Tiene que intercambiar las dos combinaciones: Abrir barra usa `⌥ ⇧ Espacio` y Captura y pregunta usa la combinación anterior de Abrir barra. Comprueba ambos atajos; después restaura los predeterminados.
 6. Aprieta **Restaurar atajos predeterminados**. Tiene que volver a `⌥ Espacio`, y `⌥ Espacio` tiene que abrir la barra otra vez.
 7. Ve a **Instrucciones** y escribe: `Responde siempre en inglés.` Tiene que decir "Guardado" y el contador de caracteres.
 8. Abre la barra, `⌘ N` y pregunta `¿De qué color es el cielo?` con cualquier modelo. Tiene que responder en inglés.
@@ -47,8 +47,8 @@ Antes de empezar, cierra cualquier J7 que esté abierta (menú del ícono → Sa
 
 ## 5. Captura y voz
 
-1. **`⌥ ⇧ J` con un PDF.**
-   - Abre un PDF en Vista Previa y aprieta `⌥ ⇧ J`. Tiene que aparecer J7 con la pantalla completa adjunta, sin J7 en la captura.
+1. **`⌥ ⇧ Espacio` con un PDF.**
+   - Abre un PDF en Vista Previa y aprieta `⌥ ⇧ Espacio`. Tiene que aparecer J7 con la pantalla completa adjunta, sin J7 en la captura.
    - Repite con J7 visible y 📌 activado. Tiene que no aparecer J7 en la captura.
    - Si tienes dos monitores, deja el mouse en el otro y repite. Tiene que capturar el monitor donde está el mouse.
 2. **Preguntar en voz alta.** Mantén `⌥` derecho, espera a ver "● Escuchando…", pregunta algo sobre el PDF y suelta. Tiene que aparecer "Transcribiendo…" y el mensaje tiene que enviarse solo.
