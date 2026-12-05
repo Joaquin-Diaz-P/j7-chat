@@ -42,9 +42,9 @@ export class Hex {
         await hiding;
         await this.restoreIndicator();
       }
-    } else if (!this.shuttingDown) {
-      await hiding;
     }
+    // On success the HUD keeps hiding in the background; stop() waits for it before restoring.
+    else void hiding.catch(() => {});
     return result;
   }
   async stop() {

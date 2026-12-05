@@ -349,7 +349,7 @@ describe('Q3 and Q4: parallel capture + Hex and displayId forwarding', () => {
     expect(f.flow.state.phase).toBe('listening');
   });
 
-  it('handles code 5 (Hex busy) before capture resolves without leaking a late attachment', async () => {
+  it('handles code 5 (Hex busy) before capture resolves and still attaches the screenshot', async () => {
     let resolveCapture!: (v: { id: string; kind: 'image'; path: string; name: string; mime: string } | undefined) => void;
     const f = fixture();
     vi.mocked(f.ports.capture).mockImplementation(() => new Promise(r => { resolveCapture = r; }));
@@ -359,9 +359,9 @@ describe('Q3 and Q4: parallel capture + Hex and displayId forwarding', () => {
     expect(f.hex.stop).not.toHaveBeenCalled();
     expect(f.flow.state).toMatchObject({ phase: 'idle', hexBusy: true });
 
-    resolveCapture({ id: 'too-late', kind: 'image', path: '/tmp/x.png', name: 'x.png', mime: 'image/png' });
+    resolveCapture({ id: 'late', kind: 'image', path: '/tmp/x.png', name: 'x.png', mime: 'image/png' });
     await flush();
-    expect(f.events.some(e => e.attachment)).toBe(false);
+    expect(f.events.some(e => e.attachment?.id === 'late')).toBe(true);
     expect(f.flow.state).toMatchObject({ phase: 'idle', hexBusy: true });
   });
 

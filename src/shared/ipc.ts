@@ -88,7 +88,7 @@ export interface J7Api {
   /** dx and dy are measured from where the drag began, not from the previous move. */
   moveCard(dx:number,dy:number):void;
   endMoveCard():void;
-  layout(height: number, history: boolean): void;
+  layout(height: number, history: boolean, collapsed?: boolean): void;
   hide(): void;
   setAttachmentState(present: boolean): void;
   setPinned(pinned: boolean): void;

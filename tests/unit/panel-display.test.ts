@@ -317,6 +317,19 @@ describe('Panel focus notifications (Q5)', () => {
   });
 });
 
+describe('Panel yellow light keeps the pin (Q5)', () => {
+  it('stays pinned when the chat is folded with yellow, and unpins on an ordinary compact layout', () => {
+    const { panel, settings } = createPanel({ pinned: true, messages: [{ id: 'm1', role: 'user', text: 'hola' }] });
+    panel.show();
+    panel.layout(106, false, undefined, true);
+    expect(settings.value.pinned).toBe(true);
+    panel.layout(680, false);
+    expect(settings.value.pinned).toBe(true);
+    panel.layout(106, false);
+    expect(settings.value.pinned).toBe(false);
+  });
+});
+
 describe('Panel draft/attachment resume without chat (Q6)', () => {
   it('resumes draft and attachments within 5 minutes even when chatId is null, and clears after 5 minutes', () => {
     const { panel, win, chat } = createPanel();

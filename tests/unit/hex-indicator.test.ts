@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -28,7 +28,8 @@ esac
 it('hides the HUD while J7 dictates and restores the user position afterwards', async () => {
   const f = await fakeHex();
   expect((await f.hex.begin()).code).toBe(0);
-  expect(await f.position()).toBe('hidden');
+  // begin() returns as soon as Hex records; the HUD finishes hiding in the background.
+  await vi.waitFor(async () => expect(await f.position()).toBe('hidden'));
   expect(f.memory.get()).toBe('bottom');
   expect((await f.hex.stop()).text).toBe('Hola');
   expect(await f.position()).toBe('bottom');

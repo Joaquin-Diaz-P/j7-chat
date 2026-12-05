@@ -205,7 +205,7 @@ function App() {
   const expanded = !collapsed && !!(chat.messages.length || selector || historyOpen);
   // Re-sent on every appearance: showing the bar resets main's guess of the compact height, and the
   // renderer must correct it even when its own measurement did not change.
-  useEffect(() => { window.j7.layout(expanded ? 680 : compactHeight, expanded && historyOpen); }, [expanded, compactHeight, historyOpen, appeared]);
+  useEffect(() => { window.j7.layout(expanded ? 680 : compactHeight, expanded && historyOpen, collapsed && !expanded); }, [expanded, compactHeight, historyOpen, appeared, collapsed]);
   useEffect(() => {
     if (!appeared) return;
     const timer = setTimeout(() => void window.j7.refreshModels(), 300);

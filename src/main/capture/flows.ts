@@ -76,19 +76,17 @@ export class CaptureFlows {
       let result = await (this.beginning = this.hex.begin().finally(()=>{this.beginning=undefined;}));
       if (result.code === 3 && token === this.generation) { this.phase('opening'); await this.hex.start(); if (token === this.generation) result = await (this.beginning = this.hex.begin().finally(()=>{this.beginning=undefined;})); }
       if (token !== this.generation) { if (result.code !== 5 && (!this.recording || this.stopping)) await this.stop(); return; }
+      // Hex busy or failing still leaves the screenshot attached, as it did before capture ran in parallel.
       if (result.code === 5) {
-        ++this.generation;
-        this.capturing = undefined; this.cancelCapture?.(); this.cancelCapture = undefined;
         this.recording = false; this.locked = false; this.phase('idle'); this.state = {...this.state,hexBusy:true}; this.ports.emit({state:this.state}); this.ports.protect(false); return;
       }
       if (result.code !== 0) throw new Error('Hex start');
       this.phase('listening');
       if (this.released) await this.end();
     } catch {
-      const failedToken = token === this.generation ? ++this.generation : -1;
-      if (failedToken !== -1) { this.capturing = undefined; this.cancelCapture?.(); this.cancelCapture = undefined; }
-      if (failedToken === this.generation && this.recording) { await this.stop(); if (failedToken === this.generation) this.recording = false; }
-      if (failedToken === this.generation) { this.locked = false; this.phase('failed'); this.ports.protect(false); }
+      if (token !== this.generation) return;
+      if (this.recording) { await this.stop(); if (token === this.generation) this.recording = false; }
+      if (token === this.generation) { this.locked = false; this.phase('failed'); this.ports.protect(false); }
     }
   }
   async end(autoSend = this.autoSend) {

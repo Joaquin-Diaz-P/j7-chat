@@ -94,8 +94,8 @@ export function registerIpc(panel: Panel, chat: ChatService, attachments: Attach
   ipcMain.on("window:beginMoveCard", event => { if (trusted(event)) panel.beginMoveCard(); });
   ipcMain.on("window:endMoveCard", event => { if (trusted(event)) panel.endMoveCard(); });
   ipcMain.on("window:moveCard", (event, dx, dy) => { if(trusted(event) && Number.isFinite(dx) && Number.isFinite(dy)) panel.moveCard(dx,dy); });
-  ipcMain.on("window:layout", (event, height, history) => {
-    if (trusted(event) && Number.isFinite(height) && height >= 90 && height <= 680 && typeof history === 'boolean') panel.layout(height, history);
+  ipcMain.on("window:layout", (event, height, history, collapsed) => {
+    if (trusted(event) && Number.isFinite(height) && height >= 90 && height <= 680 && typeof history === 'boolean') panel.layout(height, history, undefined, collapsed === true);
   });
   ipcMain.on("window:attachments", (event, present: unknown) => {
     if (trusted(event) && typeof present === "boolean") panel.setAttachmentState(present);

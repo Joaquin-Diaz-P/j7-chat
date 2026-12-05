@@ -338,14 +338,15 @@ export class Panel {
     this.updateCapture();
     if(this.displayId && this.anchor) this.settings.update({positions:{...this.settings.value.positions,[this.displayId]:this.anchor}});
   }
-  layout(height: number, history: boolean, displayArea?: Area) {
+  layout(height: number, history: boolean, displayArea?: Area, collapsed = false) {
     this.expanded = height >= 680 || history;
     if (!this.expanded && this.restore) this.restore = undefined;
     this.cardHeight = height;
     if (!this.expanded) {
       this.compactHeight = height;
-      // Manual pinning belongs to the expanded view, where its button is visible.
-      if (this.settings.value.pinned) this.settings.update({ pinned: false });
+      // Manual pinning belongs to the expanded view, where its button is visible. A chat folded with
+      // the yellow light is still that view, so it stays pinned.
+      if (this.settings.value.pinned && !collapsed) this.settings.update({ pinned: false });
     }
     if (!this.anchor) return;
     const area = displayArea ?? this.displayFor(this.anchor).workArea;

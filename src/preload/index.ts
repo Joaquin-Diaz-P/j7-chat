@@ -62,7 +62,7 @@ const api: J7Api = {
   beginMoveCard: () => ipcRenderer.send("window:beginMoveCard"),
   moveCard: (dx,dy) => ipcRenderer.send("window:moveCard",dx,dy),
   endMoveCard: () => ipcRenderer.send("window:endMoveCard"),
-  layout: (height, history) => ipcRenderer.send("window:layout", height, history),
+  layout: (height, history, collapsed) => ipcRenderer.send("window:layout", height, history, collapsed === true),
   hide: () => ipcRenderer.send("window:hide"),
   ready: () => ipcRenderer.send("window:ready"),
   setAttachmentState: present => ipcRenderer.send("window:attachments", present),
