@@ -5,7 +5,7 @@ import { isSettingsShortcut } from "../shared/shortcut.js";
 import { SettingsView } from "./settings-view.js";
 import { voiceDelivery } from "./voice-delivery.js";
 import { History } from "./components/History.js";
-import { Mic, LoaderCircle, ArrowUp, Copy, Check, RotateCcw, ArrowLeftRight, Pencil, AlertTriangle, Menu, Paperclip, X, Square, Plus, Pin, ArrowDown, FileText, File, FileUp, SquareDashed, Maximize2, Minimize2 } from "lucide-react";
+import { Mic, LoaderCircle, ArrowUp, Copy, Check, RotateCcw, ArrowLeftRight, Pencil, AlertTriangle, Menu, Paperclip, X, Minus, Square, Plus, Pin, ArrowDown, FileText, File, FileUp, SquareDashed, Maximize2, Minimize2 } from "lucide-react";
 import { effortLabel, ModelSelector } from "./components/ModelSelector.js";
 import { MessageImage } from "./components/MessageImage.js";
 const markdownModule = () => import("./components/Markdown.js");
@@ -50,6 +50,8 @@ function App() {
   const chat = useChat();
   const [cardWidth,setCardWidth] = useState(520);
   const [filled,setFilled] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [focused, setFocused] = useState(() => document.hasFocus());
   const [offset, setOffset] = useState({x:0,y:0});
   const [prewarm, setPrewarm] = useState(false);
   const [compactHeight, setCompactHeight] = useState(106);
@@ -71,7 +73,18 @@ function App() {
   const [historyOpen,setHistoryOpen]=useState(false);
   const [searchFocus,setSearchFocus]=useState(0);
   const historyRef=useRef(false);
-  function toggleHistory(open=!historyRef.current) {historyRef.current=open;void window.j7.historyAction('open','',open);}
+  function toggleHistory(open=!historyRef.current) {if(open)setCollapsed(false);historyRef.current=open;void window.j7.historyAction('open','',open);}
+  function collapse() {
+    setCollapsed(useChat.getState().messages.length > 0);
+    setSelector(null);
+    setEditing(null);
+    setAttachmentMenu(false);
+    if (historyRef.current) {
+      setHistoryOpen(false);
+      toggleHistory(false);
+    }
+    input.current?.focus();
+  }
   const [capture, setCapture] = useState<import('../shared/capture.js').CaptureState>({phase:'idle',seconds:0});
   const pendingVoice = useRef(false);
   const voiceBusy = useRef(false);
@@ -138,11 +151,12 @@ function App() {
         setPinned(state.pinned);
         if(state.cardWidth) setCardWidth(state.cardWidth);
         setFilled(!!state.filled);
-        if(state.offset) setOffset(state.offset);
-        if(state.historyOpen!==undefined){historyRef.current=state.historyOpen;setHistoryOpen(state.historyOpen);}
-        if (state.appeared) { setHiding(false); setAppeared(n => n + 1); }
+        if (state.focused !== undefined) setFocused(state.focused);
+        if(state.offset) setOffset(prev => prev.x === state.offset!.x && prev.y === state.offset!.y ? prev : state.offset!);
+        if(state.historyOpen!==undefined){historyRef.current=state.historyOpen;setHistoryOpen(state.historyOpen);if(state.historyOpen)setCollapsed(false);}
+        if (state.appeared) { setHiding(false); setCollapsed(false); setAppeared(n => n + 1); }
         document.documentElement.classList.toggle("dark", state.dark);
-        if (!state.resume) { setDraft(""); setAttachments([]); }
+        if (!state.resume) { setDraft(""); setAttachments([]); setCollapsed(false); }
         if ((state.appeared && !state.historyOpen) || (wasHistoryOpen && !state.historyOpen)) input.current?.focus();
       }),
     ];
@@ -194,10 +208,10 @@ function App() {
       cancelAnimationFrame(frame);
     };
   }, [chat.messages.length, selector, historyOpen]);
-  const expanded = !!(chat.messages.length || selector || historyOpen);
+  const expanded = !collapsed && !!(chat.messages.length || selector || historyOpen);
   // Re-sent on every appearance: showing the bar resets main's guess of the compact height, and the
   // renderer must correct it even when its own measurement did not change.
-  useEffect(() => { window.j7.layout(expanded ? 680 : compactHeight, historyOpen); }, [expanded, compactHeight, historyOpen, appeared]);
+  useEffect(() => { window.j7.layout(expanded ? 680 : compactHeight, expanded && historyOpen); }, [expanded, compactHeight, historyOpen, appeared]);
   useEffect(() => {
     if (!appeared) return;
     const timer = setTimeout(() => void window.j7.refreshModels(), 300);
@@ -239,6 +253,7 @@ function App() {
     for (const el of shell.querySelectorAll('.card-surface,.attachment-menu,.model-selector')) observer.observe(el);
     shell.addEventListener('animationstart', schedule);
     shell.addEventListener('transitionrun', schedule);
+    window.addEventListener('resize', schedule);
     const mutations = new MutationObserver(schedule); mutations.observe(document.body, { childList: true, subtree: true });
     schedule();
     return () => {
@@ -246,12 +261,13 @@ function App() {
       observer.disconnect(); cancelAnimationFrame(frame);
       shell.removeEventListener('animationstart', schedule);
       shell.removeEventListener('transitionrun', schedule);
+      window.removeEventListener('resize', schedule);
     };
-  }, [attachmentMenu, shownAttachmentMenu, expanded, compactHeight, historyOpen, offset, appeared, hiding]);
+  }, [attachmentMenu, shownAttachmentMenu, expanded, compactHeight, historyOpen, cardWidth, offset, appeared, hiding]);
   useLayoutEffect(() => {
     const el = conversation.current;
     if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [chat.messages]);
+  }, [chat.messages, expanded]);
   const dictating = ['capturing', 'opening', 'listening'].includes(capture.phase);
   const transcribing = ['transcribing', 'recovering'].includes(capture.phase);
   async function submit() {
@@ -266,6 +282,7 @@ function App() {
   async function send() {
     if (sending.current || chat.active || (!draft.trim() && !attachments.length) || !chat.model || imageBlocked || loadingAttachments) return;
     sending.current = true;
+    setCollapsed(false);
     const submitted = draft;
     const ids = attachments.map(file => file.id!);
     try {
@@ -295,7 +312,7 @@ function App() {
       if (event.metaKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         if (voiceBusy.current || pendingVoice.current) return;
-        setDraft(""); setAttachments([]); setAttachmentError(""); setSelector(null); setEditing(null);
+        setCollapsed(false); setDraft(""); setAttachments([]); setAttachmentError(""); setSelector(null); setEditing(null);
         void window.j7.newChat();
         input.current?.focus();
       }
@@ -356,7 +373,7 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
                     <button title={s.copy} aria-label={s.copy} onClick={() => { void navigator.clipboard.writeText(message.text).then(() => setCopied(message.id)); }}>{copied === message.id ? <Check size={14}/> : <Copy size={14}/>}</button>
                     {message.id === lastAnswer && !chat.active && <>
                       {message.errorKind !== "quota" && message.errorKind !== "unsupported" && <button title={s.retry} aria-label={s.retry} onClick={() => void window.j7.retry()}><RotateCcw size={14}/></button>}
-                      {(!message.errorKind || message.errorKind === "quota" || message.errorKind === "unsupported") && <button title={s.askOther} aria-label={s.askOther} onClick={() => setSelector("other")}><ArrowLeftRight size={14}/></button>}
+                      {(!message.errorKind || message.errorKind === "quota" || message.errorKind === "unsupported") && <button title={s.askOther} aria-label={s.askOther} onClick={() => { setCollapsed(false); setSelector("other"); }}><ArrowLeftRight size={14}/></button>}
                     </>}
                     <small className="model-label">{message.modelLabel ?? message.model}{message.effort && chat.catalog?.models.some(m => `${m.provider}:${m.id}` === message.model && levels(m).length > 0) && <span className="effort-label"> · {effortLabel(message.effort)}</span>}</small>
                   </div>
@@ -385,9 +402,9 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
         dx=e.screenX-startX;dy=e.screenY-startY;sent=false;
         if(!frame)frame=requestAnimationFrame(flush);
       };
-      const end=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);if(frame){cancelAnimationFrame(frame);flush();}if(moved)window.j7.endMoveCard();input.current?.focus();};
+      const end=(e?:PointerEvent)=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);if(frame){cancelAnimationFrame(frame);flush();}if(moved)window.j7.endMoveCard();else if(e?.type==='pointerup' && target.closest('.composer'))setCollapsed(false);input.current?.focus();};
       window.addEventListener('pointermove',move);window.addEventListener('pointerup',end,{once:true});window.addEventListener('pointercancel',end,{once:true});
-    }} data-selector-closing={!selector} data-attachment-closing={!attachmentMenu} style={{ "--card-width": `${cardWidth}px`, "--compact-height": `${compactHeight}px`, "--offset-x": `${offset.x}px`, "--offset-y": `${offset.y}px` } as React.CSSProperties} className={`shell ${hiding ? "hiding" : ""} ${historyOpen ? "history-open" : ""} ${historyOpen ? "history-visible" : ""} ${expanded ? "expanded" : "compact"}`}>
+    }} data-selector-closing={!selector} data-attachment-closing={!attachmentMenu} style={{ "--card-width": `${cardWidth}px`, "--compact-height": `${compactHeight}px`, "--offset-x": `${offset.x}px`, "--offset-y": `${offset.y}px` } as React.CSSProperties} className={`shell ${hiding ? "hiding" : ""} ${!focused ? "unfocused" : ""} ${expanded && historyOpen ? "history-open history-visible" : ""} ${expanded ? "expanded" : "compact"}`}>
       <div className="card-surface" aria-hidden="true"/>
       {expanded && <div className="resize-frame">{['n','s','e','w','ne','nw','se','sw'].map(edge => <div key={edge} className={`resize-edge resize-${edge}`} onPointerDown={event => {
         if(event.button!==0)return;
@@ -410,7 +427,11 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
           </div>}
       <div className="card-clip">
       <header className="window-bar" inert={!expanded}>
-        {<button className="hide-dot" aria-label={s.hide} title={s.hide} onClick={() => window.j7.hide()}><X size={8}/></button>}
+        <div className="traffic-lights" role="group" aria-label={s.windowControls}>
+          <button className="traffic-light traffic-red" aria-label={s.hide} title={s.hide} onClick={() => window.j7.hide()}><X size={8} strokeWidth={2.5}/></button>
+          <button className="traffic-light traffic-yellow" aria-label={s.collapse} title={s.collapse} onClick={() => collapse()}><Minus size={8} strokeWidth={2.5}/></button>
+          <button className="traffic-light traffic-green" title={filled ? s.restoreWindowTitle : s.fillWindowTitle} aria-label={filled ? s.restoreWindow : s.fillWindow} aria-pressed={filled} onClick={() => { window.j7.toggleFill(); input.current?.focus(); }}>{filled ? <Minimize2 size={8} strokeWidth={2.5}/> : <Maximize2 size={8} strokeWidth={2.5}/>}</button>
+        </div>
         <div>
           <button onClick={() => toggleHistory()} aria-label={s.history} title={s.history} aria-expanded={historyOpen}><Menu size={16}/></button>
           <button
@@ -418,18 +439,17 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
             aria-label={s.newChat}
             onClick={() => {
               if (voiceBusy.current || pendingVoice.current) return;
-              setDraft(""); setAttachments([]); setAttachmentError(""); setSelector(null); setEditing(null);
+              setCollapsed(false); setDraft(""); setAttachments([]); setAttachmentError(""); setSelector(null); setEditing(null);
               void window.j7.newChat();
               input.current?.focus();
             }}
           >
             <Plus size={16}/>
           </button>
-          <button title={filled ? 'Restaurar tamaño (⌃⌘F)' : 'Llenar área visible (⌃⌘F)'} aria-label={filled ? 'Restaurar tamaño' : 'Llenar área visible'} aria-pressed={filled} onClick={() => window.j7.toggleFill()}>{filled ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button>
           <button title={s.pin} aria-label={s.pin} aria-pressed={pinned} onClick={() => window.j7.setPinned(!pinned)}><Pin size={16}/></button>
         </div>
       </header>
-    <div className="history-reveal" inert={!historyOpen}><History open={historyOpen} current={chat.chatId} revision={chat.messages} focus={searchFocus} onSelect={()=>{following.current=true;setDraft("");setAttachments([]);}}/></div>
+    <div className="history-reveal" inert={!(expanded && historyOpen)}><History open={expanded && historyOpen} current={chat.chatId} revision={chat.messages} focus={searchFocus} onSelect={()=>{following.current=true;setDraft("");setAttachments([]);}}/></div>
     <div className="panel"  ref={content}
       onDragOver={event => { event.preventDefault(); setDragging(true); }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
@@ -448,7 +468,7 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
       }}/></div>}
 
       {shownMessages && (
-        <div className="conversation" ref={conversation} onScroll={() => {
+        <div className="conversation" ref={conversation} inert={!expanded} onScroll={() => {
           const el = conversation.current!;
           following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
           setAway(!following.current);
@@ -458,7 +478,7 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
           </div>
         </div>
       )}
-      {away && <button className="scroll-bottom" aria-label={s.bottom} title={s.bottom} onClick={() => { following.current = true; setAway(false); const el = conversation.current; if (el) el.scrollTop = el.scrollHeight; }}><ArrowDown size={16}/></button>}
+      {expanded && away && <button className="scroll-bottom" aria-label={s.bottom} title={s.bottom} onClick={() => { following.current = true; setAway(false); const el = conversation.current; if (el) el.scrollTop = el.scrollHeight; }}><ArrowDown size={16}/></button>}
       <div className="composer">
         <div className="attachment-draft">
           {chat.warning && <div className="notice" role="status">{chat.warning}</div>}
@@ -482,17 +502,18 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
         <textarea
           ref={input}
           hidden={dictating || transcribing}
+          onClick={() => setCollapsed(false)}
           onPaste={event => {
             event.preventDefault();
             const text = event.clipboardData.getData("text/plain");
             const start = event.currentTarget.selectionStart, end = event.currentTarget.selectionEnd;
-            void attach("paste").then(count => { if (!count && text) setDraft(value => value.slice(0, start) + text + value.slice(end)); });
+            void attach("paste").then(count => { if (!count && text) { setCollapsed(false); setDraft(value => value.slice(0, start) + text + value.slice(end)); } });
           }}
           aria-label={s.input}
           placeholder={capture.phase === 'empty' ? s.captureEmpty : s.newPlaceholder}
           value={draft}
           rows={1}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => { setCollapsed(false); setDraft(event.target.value); }}
           onKeyDown={(event) => {
             if (
               event.key === "Enter" &&
@@ -509,7 +530,7 @@ message.role === "notice" ? <p className="model-notice" key={message.id}>{messag
           <div ref={attachmentRegion} onKeyDown={e => { if (attachmentMenu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAttachments(); } }} >
           <button disabled={loadingAttachments} aria-haspopup="menu" aria-expanded={attachmentMenu} onClick={() => setAttachmentMenu(!attachmentMenu)} title={s.attach} aria-label={s.attach}><Paperclip size={16}/></button>
           </div>
-          <button className="model-trigger" title={s.model} aria-expanded={!!selector} onClick={() => setSelector(selector ? null : "model")}>{model && <ProviderIcon provider={model.provider} size={14}/> }{model?.label ?? chat.providerLabel ?? s.model}{model && levels(model).length > 0 && chat.effort && <span className="effort-label">{effortLabel(chat.effort)}</span>}</button>
+          <button className="model-trigger" title={s.model} aria-expanded={!!selector} onClick={() => { const next = selector ? null : "model"; if (next) setCollapsed(false); setSelector(next); }}>{model && <ProviderIcon provider={model.provider} size={14}/> }{model?.label ?? chat.providerLabel ?? s.model}{model && levels(model).length > 0 && chat.effort && <span className="effort-label">{effortLabel(chat.effort)}</span>}</button>
           {!capture.missingHex && <button className={`dictation-button ${dictating ? "recording" : ""}`} title={dictating ? s.transcribe : transcribing ? s.captureTranscribing : s.dictate} aria-label={dictating ? s.transcribe : transcribing ? s.captureTranscribing : s.dictate} aria-pressed={dictating} disabled={transcribing || pendingVoice.current || capture.phase === 'queued' || capture.phase === 'sending'} onClick={() => void toggleDictation()}>
             {transcribing ? <LoaderCircle size={15} className="dictation-spinner"/> : dictating ? <Square size={12} fill="currentColor"/> : <Mic size={16}/>}
           </button>}

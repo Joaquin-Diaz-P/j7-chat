@@ -13,6 +13,7 @@ function makeWindow() {
   let visible = false;
   let focused = false;
   let bounds = { x: 0, y: 0, width: 828, height: 728 };
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
   const win = {
     isVisible: vi.fn(() => visible),
     isFocused: vi.fn(() => focused),
@@ -25,7 +26,11 @@ function makeWindow() {
     setIgnoreMouseEvents: vi.fn(),
     setAlwaysOnTop: vi.fn(),
     setVisibleOnAllWorkspaces: vi.fn(),
-    on: vi.fn(),
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      const list = listeners.get(event) ?? [];
+      list.push(listener);
+      listeners.set(event, list);
+    }),
     once: vi.fn(),
     loadURL: vi.fn(async () => {}),
     loadFile: vi.fn(async () => {}),
@@ -39,6 +44,9 @@ function makeWindow() {
     _setFocused(value: boolean) {
       focused = value;
       state.focusedWindow = value ? win : null;
+    },
+    _emit(event: string, ...args: unknown[]) {
+      for (const listener of listeners.get(event) ?? []) listener(...args);
     },
   };
   return win;
@@ -268,5 +276,38 @@ describe('Panel multi-display recall when already visible (Q2)', () => {
     panel.endShortcut();
     vi.advanceTimersByTime(200);
     expect(win.isVisible()).toBe(false);
+  });
+});
+
+describe('Panel focus notifications (Q5)', () => {
+  it('notifies renderer of focus and blur changes, ignoring blur during hide fade-out', () => {
+    const { panel, win } = createPanel();
+    panel.show();
+    expect(win.webContents.send).toHaveBeenLastCalledWith(
+      'window:state',
+      expect.objectContaining({ focused: true }),
+    );
+
+    win.webContents.send.mockClear();
+    win._setFocused(false);
+    win._emit('blur');
+    expect(win.webContents.send).toHaveBeenLastCalledWith(
+      'window:state',
+      expect.objectContaining({ focused: false }),
+    );
+
+    win.webContents.send.mockClear();
+    win._setFocused(true);
+    win._emit('focus');
+    expect(win.webContents.send).toHaveBeenLastCalledWith(
+      'window:state',
+      expect.objectContaining({ focused: true }),
+    );
+
+    win.webContents.send.mockClear();
+    panel.hide();
+    win._setFocused(false);
+    win._emit('blur');
+    expect(win.webContents.send).not.toHaveBeenCalledWith('window:state', expect.anything());
   });
 });

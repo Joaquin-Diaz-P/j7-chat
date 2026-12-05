@@ -14,7 +14,7 @@
  --row-hover:var(--color-zinc-100); --row-active:var(--color-zinc-100); --row-selected:var(--color-white);
  --error:var(--color-red-700); --error-surface:color-mix(in srgb,var(--color-red-500) 8%,transparent);
  --background:var(--surface); --foreground:var(--text); --secondary-label:var(--text-muted); --primary:var(--accent); --muted:var(--color-zinc-50);
- --shadow-color:#0004; --hide-foreground:#4a1511; --drop-surface:#555e; --drop-foreground:white;
+ --shadow-color:#0004; --drop-surface:#555e; --drop-foreground:white;
  --opencode-light:#CFCECD; --opencode-dark:#4B4646; --radius-panel:12px;
  --color-zinc-25:oklch(99.2% 0 0);
 }

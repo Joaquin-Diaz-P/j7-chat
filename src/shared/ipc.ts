@@ -34,7 +34,7 @@ export interface ChatSnapshot {
   catalog?: CatalogSnapshot;
 }
 export interface ChatEnvelope { chatId: string; messageId: string; event: ChatEvent }
-export interface PanelState { cardWidth?: number; filled?: boolean; offset?: {x:number;y:number}; historyOpen?: boolean; appeared?: boolean; resume: boolean; pinned: boolean; dark: boolean }
+export interface PanelState { cardWidth?: number; filled?: boolean; offset?: {x:number;y:number}; historyOpen?: boolean; appeared?: boolean; focused?: boolean; resume: boolean; pinned: boolean; dark: boolean }
 export type SettingsSection = 'programs' | 'permissions';
 export type PermissionKind = 'screen' | 'input' | 'microphone' | 'accessibility';
 export interface J7Api {

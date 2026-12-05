@@ -77,7 +77,8 @@ export class Panel {
     });
     // A Space transition also blurs panels. Only an actual outside click dismisses
     // this window; the native helper observes clicks even when another app is active.
-    this.window.on("focus", () => { this.outsideInteraction = false; });
+    this.window.on("focus", () => { this.outsideInteraction = false; if (!this.window.isDestroyed()) this.notify(true); });
+    this.window.on("blur", () => { if (!this.window.isDestroyed() && !this.hideTimer) this.notify(true); });
     this.window.on("will-move", () => { this.userMoving.willMove(); });
     this.window.on("moved", () => {
       const bounds = this.window.getBounds();
@@ -156,6 +157,7 @@ export class Panel {
         resume,
         appeared,
         historyOpen: this.settings.value.historyOpen,
+        focused: this.window.isFocused(),
         pinned: this.settings.value.pinned,
         dark: nativeTheme.shouldUseDarkColors,
       });
